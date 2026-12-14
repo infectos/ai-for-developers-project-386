@@ -42,6 +42,8 @@ services:
         - action: rebuild
           path: ./package.json
         - action: rebuild
+          path: ./api/package.json
+        - action: rebuild
           path: ./package-lock.json
 
   tools:

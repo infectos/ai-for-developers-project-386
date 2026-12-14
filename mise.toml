@@ -29,3 +29,11 @@ run = "docker compose --profile tools build"
 [tasks.shell]
 description = "Открыть Bash в контейнере tools"
 run = "docker compose run --rm --build tools bash"
+
+[tasks.generate]
+description = "Сгенерировать OpenAPI, серверный код Go и клиентский SDK"
+run = "docker compose run --rm --build tools generate"
+
+[tasks.generate-check]
+description = "Проверить актуальность сгенерированного API"
+run = "docker compose run --rm --build tools generate-check"

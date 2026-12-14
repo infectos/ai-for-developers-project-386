@@ -11,7 +11,8 @@ USER node
 
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node frontend/package.json ./frontend/
-RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci
+COPY --chown=node:node api/package.json ./api/
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --workspace frontend
 
 COPY --chown=node:node frontend/ ./frontend/
 

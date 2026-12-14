@@ -1,14 +1,35 @@
 # check=skip=InvalidDefaultArgInFrom
 
-# Версии базовых образов задаёт compose.yaml.
+# Версии Go и Node.js задаёт compose.yaml.
 
 ARG GO_IMAGE
 ARG NODE_IMAGE
 FROM ${GO_IMAGE} AS golang
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+
+FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443 AS java
+FROM openapitools/openapi-generator-cli:v7.28.0@sha256:249e571fca62e542534772bbc20a9f9f76bccedd3632c865a9c12a0450cbfb30 AS generator
+
 FROM ${NODE_IMAGE}
 
+WORKDIR /opt/typespec
+COPY package.json package-lock.json ./
+COPY frontend/package.json ./frontend/
+COPY api/package.json ./api/
+RUN --mount=type=cache,target=/root/.npm npm ci --workspace api
+
 COPY --from=golang /usr/local/go /usr/local/go
-ENV PATH="/usr/local/go/bin:${PATH}" \
+COPY --from=golang /go/bin/oapi-codegen /usr/local/bin/
+COPY --from=java /opt/java/openjdk /opt/java/openjdk
+COPY --from=generator /opt/openapi-generator/modules/openapi-generator-cli/target/openapi-generator-cli.jar /opt/openapi-generator-cli.jar
+COPY --chmod=755 <<'EOF_CLI' /usr/local/bin/openapi-generator-cli
+#!/bin/sh
+exec java -jar /opt/openapi-generator-cli.jar "$@"
+EOF_CLI
+
+ENV PATH="/usr/local/go/bin:/opt/java/openjdk/bin:/opt/typespec/node_modules/.bin:${PATH}:/app/scripts" \
     HOME=/tmp \
     GOPATH=/cache/go \
     GOCACHE=/cache/go/build \

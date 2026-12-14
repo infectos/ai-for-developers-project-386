@@ -46,21 +46,13 @@
 - Отсутствие интеграций с внешними календарями.
 - Допускается хранение данных в памяти процесса со сбросом записей при перезапуске.
 
-## Требования к генерации клиента
-
-- API описывается контрактом TypeSpec.
-- OpenAPI-спецификация генерируется из TypeSpec-контракта.
-- Клиентский SDK для фронтенда генерируется из OpenAPI-спецификации.
-- Для генерации клиента предполагается использовать [OpenAPI Generator — typescript-fetch](https://openapi-generator.tech/docs/generators/typescript-fetch/).
-- Серверные типы и маршруты генерируются при наличии поддержки выбранного фреймворка. В противном случае соответствие реализации контракту проверяется тестами.
-
 ## Стек
 
 - Бэкенд — Go и Chi v5.
 - Фронтенд — React, TypeScript в строгом режиме и Vite. Зависимости устанавливаются через npm workspaces с одним `package-lock.json`.
 - Окружение разработки — Docker Compose с Watch и BuildKit. Для коротких команд можно использовать mise.
 
-Сейчас работают стартовая страница и технический маршрут `GET /`. Mantine, контракт TypeSpec, генерация OpenAPI 3.0, серверного кода и клиентского SDK запланированы на следующие этапы.
+Сейчас работают стартовая страница и технический маршрут `GET /`. Настроена генерация OpenAPI 3.0, кода сервера и клиентского SDK из TypeSpec. Операция `GET /api/health` пока описана только в контракте. Реализация обработчика, подключение маршрутов Chi и валидация входящих запросов запланированы на следующий этап.
 
 ## Установка
 
@@ -102,6 +94,8 @@ Compose синхронизирует `frontend/src/` и `frontend/index.html`. V
 | Остановить и удалить контейнеры | `docker compose down` | `mise run down` |
 | Собрать все образы | `docker compose --profile tools build` | `mise run docker-build` |
 | Открыть Bash с инструментами | `docker compose run --rm --build tools bash` | `mise run shell` |
+| Сгенерировать API | `docker compose run --rm --build tools generate` | `mise run generate` |
+| Проверить актуальность API | `docker compose run --rm --build tools generate-check` | `mise run generate-check` |
 
 ### Разовые команды
 
@@ -119,6 +113,31 @@ docker compose run --rm tools git --version
 ```bash
 docker compose run --rm --build frontend npm run build --workspace frontend
 ```
+
+## Работа с API-контрактом
+
+Единственный источник описания HTTP API — [контракт TypeSpec](api/main.tsp). В нём задаются маршруты, операции и модели данных. Сейчас `GET /api/health` описывает ответ HTTP 200 с JSON `{"status":"ok"}`.
+
+| Результат генерации | Как он получается |
+|---|---|
+| [api/openapi.yaml](api/openapi.yaml) | [TypeSpec](https://typespec.io/docs/emitters/openapi3/openapi/) компилирует контракт в OpenAPI 3.0.0. OpenAPI Generator CLI проверяет спецификацию. |
+| [backend/internal/api/generated.go](backend/internal/api/generated.go) | [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) создаёт из OpenAPI модели Go, маршруты Chi, строгие интерфейсы обработчиков и встроенную спецификацию. |
+| [frontend/src/api/generated/](frontend/src/api/generated/) | [OpenAPI Generator](https://openapi-generator.tech/docs/generators/typescript-fetch/) создаёт из той же спецификации TypeScript SDK на базе Fetch API. |
+
+**Не редактируйте результаты генерации вручную.** Они хранятся в Git, поэтому после клонирования проект запускается без генерации. Весь каталог SDK заменяется при генерации. Для собственного кода используйте файлы за его пределами.
+
+### Как изменить API
+
+1. Измените `api/main.tsp`.
+2. Запустите `mise run generate` или `docker compose run --rm --build tools generate`.
+3. Проверьте изменения спецификации, Go-кода и SDK.
+4. Выполните `mise run generate-check` или `docker compose run --rm --build tools generate-check`.
+5. При необходимости обновите обработчики и клиентский код. Проверьте сборку обеих частей приложения.
+6. Сохраните контракт и результаты генерации в одном коммите.
+
+Обе команды используют контейнер `tools` и работают при остановленных сервисах. TypeSpec устанавливается из общего `package-lock.json` в образ, Java и генераторы также находятся в образе. При ошибке компиляции, валидации или генерации прежние файлы сохраняются. Команда `generate-check` повторяет генерацию во временном каталоге и выводит различия без изменения проекта. Она учитывает и лишние файлы SDK, даже если Git их ещё не отслеживает.
+
+Сборка фронтенда проверяет SDK как [отдельный проект TypeScript](frontend/tsconfig.sdk.json). В шаблонах генератора есть свойства-параметры конструкторов, неиспользуемые импорты и параметры. Только для SDK отключены `erasableSyntaxOnly`, `noUnusedLocals` и `noUnusedParameters`. Режим `strict` включён и для SDK, и для приложения.
 
 [Сценарий записи на звонок](#пользовательский-сценарий)
 
