@@ -109,6 +109,7 @@ curl -fsS -i http://localhost:5173/api/health
 | Открыть Bash с инструментами | `docker compose run --rm --build tools bash` | `mise run shell` |
 | Сгенерировать API | `docker compose run --rm --build tools generate` | `mise run generate` |
 | Проверить актуальность API | `docker compose run --rm --build tools generate-check` | `mise run generate-check` |
+| Запустить тесты бэкенда на Go | `docker compose run --rm --build tools go -C backend test -count=1 ./...` | `mise run test` |
 
 ### Разовые команды
 
@@ -120,6 +121,14 @@ docker compose run --rm tools node --version
 docker compose run --rm tools npm --version
 docker compose run --rm tools git --version
 ```
+
+Чтобы запустить тесты бэкенда, выполните из корня проекта `mise run test` или команду Docker Compose. Запускать приложение и генерировать API заранее не нужно.
+
+```bash
+docker compose run --rm --build tools go -C backend test -count=1 ./...
+```
+
+Дымовой тест `TestHealth` запускает временный HTTP-сервер с обработчиком приложения на свободном порту. Он отправляет `GET /api/health` и проверяет код HTTP 200, тип содержимого `application/json` и значение `"ok"` в поле `status`. При успехе Go выводит `ok` для пакета `internal/server`.
 
 Следующая команда проверяет типы и собирает фронтенд в одноразовом контейнере. После завершения команды Docker удаляет контейнер вместе с результатом сборки.
 

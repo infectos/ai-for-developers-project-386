@@ -37,3 +37,7 @@ run = "docker compose run --rm --build tools generate"
 [tasks.generate-check]
 description = "Проверить актуальность сгенерированного API"
 run = "docker compose run --rm --build tools generate-check"
+
+[tasks.test]
+description = "Запустить тесты бэкенда на Go"
+run = "docker compose run --rm --build tools go -C backend test -count=1 ./..."
