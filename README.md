@@ -48,7 +48,6 @@
 
 ## Требования к генерации клиента
 
-- Предполагаемый стек — Go и Vue.js с TypeScript.
 - API описывается контрактом TypeSpec.
 - OpenAPI-спецификация генерируется из TypeSpec-контракта.
 - Клиентский SDK для фронтенда генерируется из OpenAPI-спецификации.
@@ -57,20 +56,69 @@
 
 ## Стек
 
-- Разное
+- Бэкенд — Go и Chi v5.
+- Фронтенд — React, TypeScript в строгом режиме и Vite. Зависимости устанавливаются через npm workspaces с одним `package-lock.json`.
+- Окружение разработки — Docker Compose с Watch и BuildKit. Для коротких команд можно использовать mise.
+
+Сейчас работают стартовая страница и технический маршрут `GET /`. Mantine, контракт TypeSpec, генерация OpenAPI 3.0, серверного кода и клиентского SDK запланированы на следующие этапы.
 
 ## Установка
 
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
+Установите Docker с [Buildx и BuildKit](https://docs.docker.com/build/concepts/overview/) и Docker Compose с поддержкой [Watch](https://docs.docker.com/reference/compose-file/develop/) и фильтра `include`. Окружение проверено с Docker Engine 29.5.2, Buildx 0.39.1 и Compose 5.1.4. Go, Node.js и npm запускаются в контейнерах. Файл `.env` не требуется.
 
 ```bash
 git clone https://github.com/infectos/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
+docker buildx version
+docker compose version
 ```
 
 ## Использование
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+Запускайте приложение из корня проекта. При первом запуске Docker скачает образы и установит зависимости.
+
+```bash
+docker compose up --build --watch
+```
+
+| Сервис | Адрес | Что должно появиться |
+|---|---|---|
+| Фронтенд | [localhost:5173](http://localhost:5173/) | «Календарь звонков» и «Приложение запущено.» |
+| Бэкенд | [localhost:8080](http://localhost:8080/) | `Backend is running` |
+
+Compose синхронизирует `frontend/src/` и `frontend/index.html`. Vite обновляет React-компоненты через HMR. При изменении кода Go Compose пересобирает и перезапускает бэкенд. Для остановки нажмите Ctrl+C.
+
+### Команды Docker Compose и mise
+
+Каждую команду можно выполнить напрямую. Если установлен [mise](https://mise.jdx.dev/tasks/), доступны сокращения из `mise.toml`.
+
+| Действие | Docker Compose | mise |
+|---|---|---|
+| Запустить с автоматической перезагрузкой | `docker compose up --build --watch` | `mise run dev` |
+| Запустить в фоне без Watch | `docker compose up --build -d` | `mise run up` |
+| Показать состояние сервисов | `docker compose ps` | `mise run ps` |
+| Следить за логами | `docker compose logs -f` | `mise run logs` |
+| Перезапустить сервисы | `docker compose restart` | `mise run restart` |
+| Остановить и удалить контейнеры | `docker compose down` | `mise run down` |
+| Собрать все образы | `docker compose --profile tools build` | `mise run docker-build` |
+| Открыть Bash с инструментами | `docker compose run --rm --build tools bash` | `mise run shell` |
+
+### Разовые команды
+
+Сервис `tools` запускается по запросу. Корень репозитория подключён в `/app`, поэтому изменения файлов сохраняются на хосте. Кеши Go и npm хранятся в именованных томах.
+
+```bash
+docker compose run --rm tools go version
+docker compose run --rm tools node --version
+docker compose run --rm tools npm --version
+docker compose run --rm tools git --version
+```
+
+Следующая команда проверяет типы и собирает фронтенд в одноразовом контейнере. После завершения команды Docker удаляет контейнер вместе с результатом сборки.
+
+```bash
+docker compose run --rm --build frontend npm run build --workspace frontend
+```
 
 [Сценарий записи на звонок](#пользовательский-сценарий)
 
