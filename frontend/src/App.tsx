@@ -32,7 +32,9 @@ export default function App() {
   return (
     <Container component="main" size="xs" py="4rem">
       <Stack align="center" ta="center">
-        <Title order={1} fz={{ base: 28, sm: 34 }}>Календарь звонков</Title>
+        <Title order={1} fz={{ base: 28, sm: 34 }}>
+          Календарь звонков
+        </Title>
         <Group role="status" justify="center" gap="xs">
           {health === 'loading' && (
             <>

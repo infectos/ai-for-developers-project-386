@@ -41,3 +41,19 @@ run = "docker compose run --rm --build tools generate-check"
 [tasks.test]
 description = "Запустить тесты бэкенда на Go"
 run = "docker compose run --rm --build tools go -C backend test -count=1 ./..."
+
+[tasks.lint]
+description = "Проверить Go, TypeScript и GitHub Actions линтерами"
+run = "docker compose run --rm --build tools check lint"
+
+[tasks.format]
+description = "Отформатировать исходники Go и TypeScript"
+run = "docker compose run --rm --build tools check format"
+
+[tasks.build]
+description = "Проверить типы TypeScript и собрать бэкенд и фронтенд"
+run = "docker compose run --rm --build tools check build"
+
+[tasks.check]
+description = "Проверить генерацию API, качество кода, тесты и сборку"
+run = "docker compose run --rm --build tools check"

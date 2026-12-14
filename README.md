@@ -110,6 +110,27 @@ curl -fsS -i http://localhost:5173/api/health
 | Сгенерировать API | `docker compose run --rm --build tools generate` | `mise run generate` |
 | Проверить актуальность API | `docker compose run --rm --build tools generate-check` | `mise run generate-check` |
 | Запустить тесты бэкенда на Go | `docker compose run --rm --build tools go -C backend test -count=1 ./...` | `mise run test` |
+| Запустить линтеры Go, TypeScript и GitHub Actions | `docker compose run --rm --build tools check lint` | `mise run lint` |
+| Исправить форматирование Go и TypeScript | `docker compose run --rm --build tools check format` | `mise run format` |
+| Проверить типы и собрать бэкенд и фронтенд | `docker compose run --rm --build tools check build` | `mise run build` |
+| Выполнить все проверки и обе сборки | `docker compose run --rm --build tools check` | `mise run check` |
+
+### Проверки качества и сборка
+
+Из корня проекта выполните `mise run check` или `docker compose run --rm --build tools check`. Команда работает в чистом клоне при остановленных сервисах. Для загрузки образов и зависимостей нужен доступ к реестрам. Запускать приложение, устанавливать npm-пакеты на хосте и генерировать API заранее не нужно.
+
+В одном контейнере `tools` последовательно выполняются следующие этапы.
+
+1. `generate-check` сравнивает OpenAPI, серверный код Go и SDK с результатом генерации из TypeSpec.
+2. golangci-lint проверяет Go, Oxlint — TypeScript и TSX, jactionlint — файлы GitHub Actions.
+3. gofmt и Oxfmt проверяют форматирование рукописных исходников.
+4. `tsc -b` проверяет типы SDK, приложения и конфигурации Vite.
+5. `go test -count=1 ./...` запускает тесты бэкенда.
+6. `go build` собирает сервер, а `vite build` — фронтенд для публикации.
+
+`check` останавливается на первой ошибке и оставляет файлы проекта без изменений. Если генерация устарела, выполните `mise run generate` и проверьте разницу. Для исправления форматирования запустите `mise run format`. Команда перезаписывает рукописные файлы Go и TypeScript, включая тесты Go и `frontend/vite.config.ts`. Сгенерированный Go-код и SDK она пропускает. После исправлений повторите `mise run check`.
+
+Для проверки сборки кода отдельно используйте `mise run build`. В режимах `build` и `check` копия фронтенда, декларации SDK, каталог `dist` и исполняемый файл сервера хранятся во временном каталоге контейнера и удаляются при выходе. Для сборки образов всех сервисов используйте `mise run docker-build`.
 
 ### Разовые команды
 
