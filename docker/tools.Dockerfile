@@ -30,6 +30,13 @@ COPY frontend/package.json ./frontend/
 COPY api/package.json ./api/
 RUN --mount=type=cache,target=/root/.npm npm ci --workspace frontend
 
+WORKDIR /opt/commitlint
+COPY package.json package-lock.json ./
+COPY frontend/package.json ./frontend/
+COPY api/package.json ./api/
+RUN --mount=type=cache,target=/root/.npm npm ci --workspaces=false
+COPY commitlint.config.mjs ./
+
 COPY --from=golang /usr/local/go /usr/local/go
 COPY --from=golang /go/bin/oapi-codegen /go/bin/jactionlint /usr/local/bin/
 COPY --from=golangci /usr/bin/golangci-lint /usr/local/bin/

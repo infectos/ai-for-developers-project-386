@@ -25,6 +25,10 @@ lint() {
   fi
 }
 
+format_hint() {
+  echo "Run 'mise run format', review 'git diff' and stage only the intended changes with 'git add -p'." >&2
+}
+
 format_sources() {
   local go_flag=-l ts_flag=--check
   if [[ $1 == format ]]; then
@@ -38,12 +42,23 @@ format_sources() {
     -exec gofmt "$go_flag" {} +)
   if [[ -n $unformatted ]]; then
     echo "$unformatted" >&2
-    echo "Run 'mise run format' to format Go sources." >&2
+    format_hint
     exit 1
   fi
 
   echo "==> Oxfmt $ts_flag"
-  frontend_sources oxfmt "$ts_flag" --config frontend/.oxfmtrc.json
+  frontend_sources oxfmt "$ts_flag" --config frontend/.oxfmtrc.json || {
+    local status=$?
+    if [[ $1 == check ]]; then
+      format_hint
+    fi
+    return "$status"
+  }
+}
+
+pre_commit() {
+  lint
+  format_sources check
 }
 
 typecheck() {
@@ -73,7 +88,7 @@ build() {
 }
 
 usage() {
-  echo "Usage: check [lint|format|build]" >&2
+  echo "Usage: check [lint|format|build|pre-commit]" >&2
   exit 2
 }
 
@@ -81,6 +96,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 case "$#:${1-}" in
+  1:pre-commit) pre_commit ;;
   1:lint) lint ;;
   1:format) format_sources format ;;
   1:build)
@@ -90,8 +106,7 @@ case "$#:${1-}" in
   0:)
     echo "==> generate-check"
     scripts/generate-check
-    lint
-    format_sources check
+    pre_commit
     typecheck
     echo "==> go test"
     go -C backend test -count=1 ./...

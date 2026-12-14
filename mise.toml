@@ -1,3 +1,14 @@
+[tools]
+hk = "2.16.0"
+
+[tasks.hooks-install]
+description = "Установить Git-хуки в текущем клоне"
+run = "hk install --mise"
+
+[tasks.hooks-uninstall]
+description = "Удалить Git-хуки hk из текущего клона"
+run = "hk uninstall"
+
 [tasks.up]
 description = "Собрать и запустить приложение в фоне"
 run = "docker compose up --build -d"
