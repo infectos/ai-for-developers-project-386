@@ -1,0 +1,70 @@
+body {
+  background: #f6f7fc;
+  color: #1a203a;
+}
+
+.calendar {
+  padding-block: clamp(24px, 6vh, 72px) 48px;
+}
+
+.calendar svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.illustration {
+  display: block;
+  margin: clamp(28px, 7vh, 84px) auto 20px;
+}
+
+.calendar .page-title {
+  text-align: center;
+  font-size: clamp(26px, 5vw, 40px);
+  letter-spacing: -0.035em;
+}
+
+.calendar > .page-title {
+  margin-bottom: 36px;
+}
+
+.calendar .meeting-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid #e2e4f0;
+  border-radius: 22px;
+  box-shadow:
+    0 8px 26px #26295109,
+    0 2px 6px #26295105;
+}
+
+.duration {
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 20px;
+  color: #463ab3;
+  background: #efedff;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 620px) {
+  .illustration {
+    width: 200px;
+    height: auto;
+  }
+
+  .calendar > .page-title {
+    margin-bottom: 24px;
+  }
+
+  .calendar .meeting-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

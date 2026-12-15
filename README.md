@@ -2,7 +2,9 @@
 
 [![hexlet-check](https://github.com/infectos/ai-for-developers-project-386/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/infectos/ai-for-developers-project-386/actions)
 
-Сейчас готов каркас [учебного проекта Хекслета](https://ru.hexlet.io/programs/ai-for-developers). Стартовая страница на React и Mantine вызывает `GET /api/health` через клиентский SDK и показывает, доступен ли сервер. Создание типов встреч, просмотр свободных слотов и бронирование пока не реализованы.
+В [учебном проекте Хекслета](https://ru.hexlet.io/programs/ai-for-developers) гость без регистрации выбирает тип встречи на главной и переходит на страницу записи. Пока во фронтенде задан один пример — «Консультация» на 30 минут. Страница записи показывает выбранный тип встречи. Создание типов встреч, выбор времени и бронирование ещё не реализованы.
+
+[Словарь проекта](GLOSSARY.md) · [Принятые решения](docs/adr/)
 
 [Быстрый запуск](#быстрый-запуск) · [Полная проверка](#проверки-качества-и-сборка) · [Требования задания](#требования-учебного-проекта) · [Сценарий записи](#пользовательский-сценарий) · [Демонстрация бронирования](https://files.hexlet.app/a/2ipc5m)
 
@@ -20,7 +22,7 @@ docker compose version
 docker compose up --build --watch
 ```
 
-Дождитесь сообщения Vite `ready` и откройте [localhost:5173](http://localhost:5173/). Под заголовком «Календарь звонков» сначала появится индикатор «Проверяем доступность API…», затем **«API доступен»**. При ошибке запроса или неверном ответе страница предложит повторить проверку.
+Дождитесь сообщения Vite `ready` и откройте [localhost:5173](http://localhost:5173/). В карточке «Консультация» нажмите **«Записаться»**. Откроется [страница записи](http://localhost:5173/book/consultation) с названием встречи, длительностью и сообщением «Выбор времени пока недоступен». Ссылка «К выбору типа встречи» вернёт вас на главную.
 
 В режиме Watch Compose синхронизирует `frontend/src/` и `frontend/index.html`, а Vite обновляет React-компоненты через HMR. При изменениях в `backend/` Compose пересобирает и перезапускает бэкенд. Чтобы остановить Watch и сервисы, нажмите Ctrl+C.
 
@@ -39,9 +41,9 @@ curl -fsS -i http://localhost:5173/api/health
 
 - Если первый запрос не проходит, посмотрите логи бэкенда командой `docker compose logs backend`.
 - Если первый запрос успешен, а второй нет, посмотрите логи фронтенда (`docker compose logs frontend`) и проверьте [настройку прокси](frontend/vite.config.ts). Браузер обращается к `/api` на порту 5173. Vite пересылает запрос на `http://backend:8080` без изменения пути. Имя `backend` доступно внутри сети Compose.
-- Если вы открыли страницу до готовности бэкенда, дождитесь успешного ответа через прокси и обновите страницу.
+- Главная и страница записи открываются без запросов к API. Доступность сервера проверяйте отдельно.
 
-При отдельном размещении статической сборки настройте веб-сервер так, чтобы он направлял запросы к `/api` с того же домена, протокола и порта на бэкенд.
+При отдельном размещении статической сборки настройте веб-сервер так, чтобы он направлял запросы к `/api` с того же домена, протокола и порта на бэкенд. Для прямого открытия ссылок вида `/book/consultation` сервер должен отдавать `index.html` приложения.
 
 ## Стек
 
@@ -67,6 +69,7 @@ curl -fsS -i http://localhost:5173/api/health
 | Сгенерировать API | `docker compose run --rm --build tools generate` | `mise run generate` |
 | Проверить актуальность API | `docker compose run --rm --build tools generate-check` | `mise run generate-check` |
 | Запустить тесты бэкенда на Go | `docker compose run --rm --build tools go -C backend test -count=1 ./...` | `mise run test` |
+| Запустить тесты фронтенда | `docker compose run --rm --build frontend npm test --workspace frontend` | — |
 | Запустить линтеры Go, TypeScript и GitHub Actions | `docker compose run --rm --build tools check lint` | `mise run lint` |
 | Перезаписать исходники Go и TypeScript по правилам форматирования | `docker compose run --rm --build tools check format` | `mise run format` |
 | Проверить типы и собрать бэкенд и фронтенд | `docker compose run --rm --build tools check build` | `mise run build` |
@@ -80,13 +83,13 @@ curl -fsS -i http://localhost:5173/api/health
 docker compose run --rm --build -T tools check
 ```
 
-[Скрипт check](scripts/check) выполняет десять этапов в одном контейнере `tools` и останавливается на первой ошибке.
+[Скрипт check](scripts/check) выполняет все проверки в одном контейнере `tools` и останавливается на первой ошибке.
 
 1. `generate-check` сравнивает OpenAPI, серверный код Go и SDK с результатом генерации из TypeSpec.
 2. golangci-lint проверяет Go, Oxlint — TypeScript и TSX, jactionlint — файлы GitHub Actions. Для проверки команд оболочки в шагах `run` jactionlint запускает ShellCheck.
 3. gofmt и Oxfmt проверяют форматирование рукописных исходников.
 4. `tsc -b` проверяет типы SDK, приложения и конфигурации Vite.
-5. `go test -count=1 ./...` запускает тесты бэкенда.
+5. `go test -count=1 ./...` запускает тесты бэкенда, а `npm test` в каталоге фронтенда — тесты Vitest.
 6. `go build` собирает сервер, а `vite build` — фронтенд для публикации.
 
 `check` оставляет файлы проекта без изменений. Если генерация устарела, выполните `mise run generate` и проверьте разницу. Для исправления форматирования запустите `mise run format`. Команда перезаписывает рукописные файлы Go и TypeScript, включая тесты Go и `frontend/vite.config.ts`. Сгенерированный Go-код и SDK она пропускает. После исправлений повторите `mise run check`.
@@ -110,7 +113,9 @@ docker compose run --rm tools git --version
 docker compose run --rm --build tools go -C backend test -count=1 ./...
 ```
 
-[Тест TestHealth](backend/internal/server/health_test.go) запускает временный HTTP-сервер через `httptest.NewServer` с обработчиком `server.NewHandler()`. Затем он отправляет `GET /api/health` и проверяет код HTTP 200, тип содержимого `application/json` и значение `"ok"` в поле `status`. При успехе Go выводит `ok` для пакета `internal/server`. Отдельных тестов фронтенда пока нет.
+[Тест TestHealth](backend/internal/server/health_test.go) запускает временный HTTP-сервер через `httptest.NewServer` с обработчиком `server.NewHandler()`. Затем он отправляет `GET /api/health` и проверяет код HTTP 200, тип содержимого `application/json` и значение `"ok"` в поле `status`. При успехе Go выводит `ok` для пакета `internal/server`.
+
+[Тесты фронтенда](frontend/src/App.test.tsx) проверяют содержимое главной, ссылки для разных типов встреч, прямое открытие страницы записи и возврат к выбору при неизвестном типе встречи. Vitest запускает их в jsdom без браузера и бэкенда.
 
 Следующая команда проверяет типы и собирает фронтенд в одноразовом контейнере. После завершения команды Docker удаляет контейнер вместе с результатом сборки.
 

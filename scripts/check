@@ -110,6 +110,8 @@ case "$#:${1-}" in
     typecheck
     echo "==> go test"
     go -C backend test -count=1 ./...
+    echo "==> frontend tests"
+    (cd "$tmp/frontend" && npm test)
     build
     ;;
   *) usage ;;
