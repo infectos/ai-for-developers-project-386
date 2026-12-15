@@ -13,6 +13,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go install github.com/jdx/jactionlint/v2/cmd/jactionlint@v2.7.2
 
 FROM golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 AS golangci
+FROM koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d AS shellcheck
 FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443 AS java
 FROM openapitools/openapi-generator-cli:v7.28.0@sha256:249e571fca62e542534772bbc20a9f9f76bccedd3632c865a9c12a0450cbfb30 AS generator
 
@@ -40,6 +41,7 @@ COPY commitlint.config.mjs ./
 COPY --from=golang /usr/local/go /usr/local/go
 COPY --from=golang /go/bin/oapi-codegen /go/bin/jactionlint /usr/local/bin/
 COPY --from=golangci /usr/bin/golangci-lint /usr/local/bin/
+COPY --from=shellcheck /bin/shellcheck /usr/local/bin/
 COPY --from=java /opt/java/openjdk /opt/java/openjdk
 COPY --from=generator /opt/openapi-generator/modules/openapi-generator-cli/target/openapi-generator-cli.jar /opt/openapi-generator-cli.jar
 COPY --chmod=755 <<'EOF_CLI' /usr/local/bin/openapi-generator-cli

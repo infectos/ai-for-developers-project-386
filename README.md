@@ -83,7 +83,7 @@ docker compose run --rm --build -T tools check
 [Скрипт check](scripts/check) выполняет десять этапов в одном контейнере `tools` и останавливается на первой ошибке.
 
 1. `generate-check` сравнивает OpenAPI, серверный код Go и SDK с результатом генерации из TypeSpec.
-2. golangci-lint проверяет Go, Oxlint — TypeScript и TSX, jactionlint — файлы GitHub Actions.
+2. golangci-lint проверяет Go, Oxlint — TypeScript и TSX, jactionlint — файлы GitHub Actions. Для проверки команд оболочки в шагах `run` jactionlint запускает ShellCheck.
 3. gofmt и Oxfmt проверяют форматирование рукописных исходников.
 4. `tsc -b` проверяет типы SDK, приложения и конфигурации Vite.
 5. `go test -count=1 ./...` запускает тесты бэкенда.
