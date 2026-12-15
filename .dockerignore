@@ -1,5 +1,6 @@
 .git
 .github
+/.plans/
 **/.agents
 **/.codex
 **/.aws

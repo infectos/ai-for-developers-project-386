@@ -9,6 +9,7 @@ frontend/dist/
 .cache/
 .npm/
 .mise/
+/.plans/
 tmp/
 *.tmp
 *.log
