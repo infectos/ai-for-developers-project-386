@@ -30,3 +30,21 @@
 Проверьте `git status --short`, `git diff` и `git diff --cached`. Сохраните пользовательские правки. Оставьте [служебный workflow Хекслета](.github/workflows/hexlet-check.yml) без изменений.
 
 Оформляйте коммиты по Conventional Commits с описанием на русском, например `fix(api): исправлен ответ сервера`. При каждом push и открытии pull request GitHub Actions проверяет конфигурацию Compose и запускает полный `check`.
+
+## Agent skills
+
+### Issue tracker
+
+Задачи и спецификации ведём в [GitHub Issues](https://github.com/infectos/ai-for-developers-project-386/issues).
+См. [настройки трекера](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Используем стандартные метки Matt Pocock Skills.
+См. [описание меток](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Один предметный контекст. Словарь находится в `GLOSSARY.md`,
+архитектурные решения — в `docs/adr/`.
+См. [правила работы с документацией](docs/agents/domain.md).
