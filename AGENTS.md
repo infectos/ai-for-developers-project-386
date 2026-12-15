@@ -29,7 +29,7 @@
 
 Проверьте `git status --short`, `git diff` и `git diff --cached`. Сохраните пользовательские правки. Оставьте [служебный workflow Хекслета](.github/workflows/hexlet-check.yml) без изменений.
 
-Оформляйте коммиты по Conventional Commits с описанием на русском, например `fix(api): исправлен ответ сервера`. При каждом push и открытии pull request GitHub Actions проверяет конфигурацию Compose и запускает полный `check`.
+Оформляйте коммиты по Conventional Commits с описанием на русском, например `fix(api): исправлен ответ сервера`. В README описано, [как включить Git-хуки и исправить ошибки проверок](README.md#git-хуки-и-github-actions). При каждом push и открытии pull request GitHub Actions проверяет конфигурацию Compose и запускает полный `check`.
 
 ## Agent skills
 
