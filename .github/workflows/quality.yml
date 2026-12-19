@@ -25,3 +25,6 @@ jobs:
 
       - name: Check project
         run: docker compose run --rm --build -T tools check
+
+      - name: Build and smoke-test the production image
+        run: scripts/check-image
