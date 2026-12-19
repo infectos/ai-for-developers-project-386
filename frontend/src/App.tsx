@@ -1,32 +1,17 @@
-import { Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { Anchor, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core'
+import { meetingTypesApi } from './api/client'
+import type { MeetingType } from './api/generated'
+import { bookingPath } from './bookingPath'
+import { OwnerPage } from './OwnerPage'
 import calendar from './calendar.svg'
 import './App.css'
-
-export type MeetingType = {
-  slug: string
-  name: string
-  description: string
-  minutes: number
-}
-
-const exampleTypes: MeetingType[] = [
-  {
-    slug: 'consultation',
-    name: 'Консультация',
-    description: 'Обсудим ваш вопрос и наметим следующие шаги.',
-    minutes: 30,
-  },
-]
 
 const duration = new Intl.NumberFormat('ru', {
   style: 'unit',
   unit: 'minute',
   unitDisplay: 'long',
 })
-
-function bookingPath(slug: string) {
-  return `/book/${slug}`
-}
 
 function Duration({ minutes }: { minutes: number }) {
   return (
@@ -40,41 +25,43 @@ function Duration({ minutes }: { minutes: number }) {
   )
 }
 
-function HomePage({ meetingTypes }: { meetingTypes: MeetingType[] }) {
+function MeetingCards({ meetingTypes }: { meetingTypes: MeetingType[] }) {
+  if (!meetingTypes.length) return <Text ta="center">Типов встреч пока нет</Text>
+
   return (
-    <>
-      <Title order={1} className="page-title">
-        Выберите тип встречи
-      </Title>
-      <Stack gap="lg">
-        {meetingTypes.map(({ slug, name, description, minutes }) => (
-          <Paper key={slug} component="article" aria-labelledby={slug} className="meeting-card">
-            <Stack gap="sm">
-              <Title id={slug} order={2}>
-                {name}
-              </Title>
-              <Duration minutes={minutes} />
-              <Text c="#515b73">{description}</Text>
-            </Stack>
-            <Button
-              component="a"
-              href={bookingPath(slug)}
-              aria-label={`Записаться — ${name}`}
-              size="md"
-              radius="md"
-              color="#5144d7"
-              rightSection={
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 12h16m-7-7 7 7-7 7" />
-                </svg>
-              }
-            >
-              Записаться
-            </Button>
-          </Paper>
-        ))}
-      </Stack>
-    </>
+    <Stack gap="lg">
+      {meetingTypes.map(({ id, name, description, minutes }) => (
+        <Paper
+          key={id}
+          component="article"
+          aria-labelledby={`meeting-${id}`}
+          className="meeting-card"
+        >
+          <Stack gap="sm">
+            <Title id={`meeting-${id}`} order={2}>
+              {name}
+            </Title>
+            <Duration minutes={minutes} />
+            <Text c="#515b73">{description}</Text>
+          </Stack>
+          <Button
+            component="a"
+            href={bookingPath(id)}
+            aria-label={`Записаться — ${name}`}
+            size="md"
+            radius="md"
+            color="#5144d7"
+            rightSection={
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 12h16m-7-7 7 7-7 7" />
+              </svg>
+            }
+          >
+            Записаться
+          </Button>
+        </Paper>
+      ))}
+    </Stack>
   )
 }
 
@@ -97,7 +84,50 @@ function BookingPage({ meetingType }: { meetingType?: MeetingType }) {
   )
 }
 
-export default function App({ meetingTypes = exampleTypes }: { meetingTypes?: MeetingType[] }) {
+function GuestPage({ pathname }: { pathname: string }) {
+  const [meetingTypes, setMeetingTypes] = useState<MeetingType[] | 'loading' | 'error'>('loading')
+
+  useEffect(() => {
+    if (meetingTypes !== 'loading') return
+
+    let active = true
+    meetingTypesApi
+      .listMeetingTypes()
+      .then((types) => {
+        if (active) setMeetingTypes(types)
+      })
+      .catch(() => {
+        if (active) setMeetingTypes('error')
+      })
+    return () => {
+      active = false
+    }
+  }, [meetingTypes])
+
+  if (meetingTypes === 'error') {
+    return (
+      <Stack align="center">
+        <Text role="alert">Не удалось загрузить типы встреч</Text>
+        <Button onClick={() => setMeetingTypes('loading')} color="#5144d7">
+          Повторить
+        </Button>
+      </Stack>
+    )
+  }
+  if (meetingTypes === 'loading')
+    return (
+      <Text role="status" ta="center">
+        Загружаем типы встреч…
+      </Text>
+    )
+  if (pathname === '/') return <MeetingCards meetingTypes={meetingTypes} />
+
+  return (
+    <BookingPage meetingType={meetingTypes.find((type) => pathname === bookingPath(type.id))} />
+  )
+}
+
+export default function App() {
   const { pathname } = window.location
   return (
     <Container size={800} component="main" className="calendar">
@@ -111,13 +141,25 @@ export default function App({ meetingTypes = exampleTypes }: { meetingTypes?: Me
         </svg>
         Календарь звонков
       </Group>
-      <img className="illustration" src={calendar} alt="" width="270" height="166" />
-      {pathname === '/' ? (
-        <HomePage meetingTypes={meetingTypes} />
+      {pathname === '/owner' ? (
+        <OwnerPage />
       ) : (
-        <BookingPage
-          meetingType={meetingTypes.find((type) => pathname === bookingPath(type.slug))}
-        />
+        <>
+          <img className="illustration" src={calendar} alt="" width="270" height="166" />
+          {pathname === '/' && (
+            <Title order={1} className="page-title">
+              Выберите тип встречи
+            </Title>
+          )}
+          <GuestPage pathname={pathname} />
+          {pathname === '/' && (
+            <Group justify="center" mt="xl">
+              <Anchor href="/owner" c="#5144d7" fw={500}>
+                Владельцу
+              </Anchor>
+            </Group>
+          )}
+        </>
       )}
     </Container>
   )

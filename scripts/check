@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 export GOFLAGS=-mod=readonly
 
 frontend_sources() {
-  find frontend/src frontend/vite.config.ts \
+  find frontend/src frontend/e2e frontend/vite.config.ts frontend/playwright.config.ts \
     -path frontend/src/api/generated -prune -o \
     -type f \( -name '*.ts' -o -name '*.tsx' \) -exec "$@" {} +
 }
@@ -113,6 +113,8 @@ case "$#:${1-}" in
     echo "==> frontend tests"
     (cd "$tmp/frontend" && npm test)
     build
+    echo "==> Playwright (Chromium)"
+    (cd "$tmp/frontend" && playwright test)
     ;;
   *) usage ;;
 esac

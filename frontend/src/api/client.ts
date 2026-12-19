@@ -1,3 +1,21 @@
-import { Configuration, HealthApi } from './generated'
+import {
+  Configuration,
+  HealthApi,
+  MeetingTypesApi,
+  ResponseError,
+  ApiErrorFromJSON,
+} from './generated'
 
-export const healthApi = new HealthApi(new Configuration({ basePath: '' }))
+const config = new Configuration({ basePath: '' })
+
+export const healthApi = new HealthApi(config)
+export const meetingTypesApi = new MeetingTypesApi(config)
+
+export async function readApiError(error: unknown) {
+  if (error instanceof ResponseError) {
+    return error.response
+      .json()
+      .then(ApiErrorFromJSON)
+      .catch(() => undefined)
+  }
+}

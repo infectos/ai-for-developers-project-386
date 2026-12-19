@@ -4,6 +4,7 @@ info:
   version: 0.0.0
 tags:
   - name: Health
+  - name: MeetingTypes
 paths:
   /api/health:
     get:
@@ -19,8 +20,90 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
       tags:
         - Health
+  /api/meeting-types:
+    get:
+      operationId: listMeetingTypes
+      description: Возвращает типы встреч в порядке создания.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeetingType'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - MeetingTypes
+    post:
+      operationId: createMeetingType
+      description: Создаёт тип встречи с уникальным идентификатором.
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - MeetingTypes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingType'
 components:
   schemas:
+    ApiError:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - UNSUPPORTED_MEDIA_TYPE
+            - MEETING_TYPE_ID_TAKEN
+            - INTERNAL_ERROR
+        message:
+          type: string
+        field:
+          type: string
     HealthResponse:
       type: object
       required:
@@ -31,3 +114,31 @@ components:
           enum:
             - ok
       description: Текущее состояние сервиса.
+    MeetingType:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - minutes
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+        name:
+          type: string
+          minLength: 1
+          description: От 1 до 100 символов после удаления пробельных символов по краям.
+        description:
+          type: string
+          minLength: 1
+          description: От 1 до 1000 символов после удаления пробельных символов по краям.
+        minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 540
+      description: Тип встречи, который владелец календаря предлагает гостю.
+      additionalProperties: false

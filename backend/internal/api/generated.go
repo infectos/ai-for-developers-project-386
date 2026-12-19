@@ -19,6 +19,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ApiErrorCode.
+const (
+	INTERNALERROR        ApiErrorCode = "INTERNAL_ERROR"
+	INVALIDREQUEST       ApiErrorCode = "INVALID_REQUEST"
+	MEETINGTYPEIDTAKEN   ApiErrorCode = "MEETING_TYPE_ID_TAKEN"
+	UNSUPPORTEDMEDIATYPE ApiErrorCode = "UNSUPPORTED_MEDIA_TYPE"
+)
+
+// Valid indicates whether the value is a known member of the ApiErrorCode enum.
+func (e ApiErrorCode) Valid() bool {
+	switch e {
+	case INTERNALERROR:
+		return true
+	case INVALIDREQUEST:
+		return true
+	case MEETINGTYPEIDTAKEN:
+		return true
+	case UNSUPPORTEDMEDIATYPE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthResponseStatus.
 const (
 	Ok HealthResponseStatus = "ok"
@@ -34,6 +58,16 @@ func (e HealthResponseStatus) Valid() bool {
 	}
 }
 
+// ApiError defines model for ApiError.
+type ApiError struct {
+	Code    ApiErrorCode `json:"code"`
+	Field   *string      `json:"field,omitempty"`
+	Message string       `json:"message"`
+}
+
+// ApiErrorCode defines model for ApiError.Code.
+type ApiErrorCode string
+
 // HealthResponse Текущее состояние сервиса.
 type HealthResponse struct {
 	Status HealthResponseStatus `json:"status"`
@@ -42,11 +76,31 @@ type HealthResponse struct {
 // HealthResponseStatus defines model for HealthResponse.Status.
 type HealthResponseStatus string
 
+// MeetingType Тип встречи, который владелец календаря предлагает гостю.
+type MeetingType struct {
+	// Description От 1 до 1000 символов после удаления пробельных символов по краям.
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Minutes     int32  `json:"minutes"`
+
+	// Name От 1 до 100 символов после удаления пробельных символов по краям.
+	Name string `json:"name"`
+}
+
+// CreateMeetingTypeJSONRequestBody defines body for CreateMeetingType for application/json ContentType.
+type CreateMeetingTypeJSONRequestBody = MeetingType
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
 	// (GET /api/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/meeting-types)
+	ListMeetingTypes(w http.ResponseWriter, r *http.Request)
+
+	// (POST /api/meeting-types)
+	CreateMeetingType(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -54,6 +108,16 @@ type Unimplemented struct{}
 
 // (GET /api/health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/meeting-types)
+func (_ Unimplemented) ListMeetingTypes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/meeting-types)
+func (_ Unimplemented) CreateMeetingType(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -71,6 +135,34 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMeetingTypes operation middleware
+func (siw *ServerInterfaceWrapper) ListMeetingTypes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMeetingTypes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMeetingType operation middleware
+func (siw *ServerInterfaceWrapper) CreateMeetingType(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMeetingType(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -197,6 +289,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/health", wrapper.GetHealth)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/meeting-types", wrapper.ListMeetingTypes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/meeting-types", wrapper.CreateMeetingType)
+	})
 
 	return r
 }
@@ -222,11 +320,130 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return err
 }
 
+type ListMeetingTypesRequestObject struct {
+}
+
+type ListMeetingTypesResponseObject interface {
+	VisitListMeetingTypesResponse(w http.ResponseWriter) error
+}
+
+type ListMeetingTypes200JSONResponse []MeetingType
+
+func (response ListMeetingTypes200JSONResponse) VisitListMeetingTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMeetingTypes500JSONResponse ApiError
+
+func (response ListMeetingTypes500JSONResponse) VisitListMeetingTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMeetingTypeRequestObject struct {
+	Body *CreateMeetingTypeJSONRequestBody
+}
+
+type CreateMeetingTypeResponseObject interface {
+	VisitCreateMeetingTypeResponse(w http.ResponseWriter) error
+}
+
+type CreateMeetingType201JSONResponse MeetingType
+
+func (response CreateMeetingType201JSONResponse) VisitCreateMeetingTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMeetingType400JSONResponse ApiError
+
+func (response CreateMeetingType400JSONResponse) VisitCreateMeetingTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMeetingType409JSONResponse ApiError
+
+func (response CreateMeetingType409JSONResponse) VisitCreateMeetingTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMeetingType415JSONResponse ApiError
+
+func (response CreateMeetingType415JSONResponse) VisitCreateMeetingTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMeetingType500JSONResponse ApiError
+
+func (response CreateMeetingType500JSONResponse) VisitCreateMeetingTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
 	// (GET /api/health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+
+	// (GET /api/meeting-types)
+	ListMeetingTypes(ctx context.Context, request ListMeetingTypesRequestObject) (ListMeetingTypesResponseObject, error)
+
+	// (POST /api/meeting-types)
+	CreateMeetingType(ctx context.Context, request CreateMeetingTypeRequestObject) (CreateMeetingTypeResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -295,18 +512,85 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListMeetingTypes operation middleware
+func (sh *strictHandler) ListMeetingTypes(w http.ResponseWriter, r *http.Request) {
+	var request ListMeetingTypesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMeetingTypes(ctx, request.(ListMeetingTypesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMeetingTypes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMeetingTypesResponseObject); ok {
+		if err := validResponse.VisitListMeetingTypesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMeetingType operation middleware
+func (sh *strictHandler) CreateMeetingType(w http.ResponseWriter, r *http.Request) {
+	var request CreateMeetingTypeRequestObject
+
+	var body CreateMeetingTypeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateMeetingType(ctx, request.(CreateMeetingTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMeetingType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMeetingTypeResponseObject); ok {
+		if err := validResponse.VisitCreateMeetingTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"bJHPitRAEMZfJZQeQxL01jfx4t5EvMkc2k7tpNeku+2uCDIEdnZPgrCPIPgEMhgYhBlfofqNpDsjo8uc",
-	"Uql//dXv24Cyg7MGDQUQGwiqw0Hm8BXKnro3GJw1AVOmxaC8dqStAQH8nWf+Fe/jF555LuKWj3Eb7/gY",
-	"H/jA+yU1x1ve8T5u+UcFJThvHXrSuDxGksYcoRkHEO/AfoBVCfTZIQgI5LVZwzSV4PHjqD22qec0de6z",
-	"729QEUypUZtrmxaSpj7VXsoeTSt98eL1FZTwCX1Y1DdVUzUwlWAdGuk0CHieUyU4SV1WVUun6y5jSL9r",
-	"pAsUvsVbPvIuXRofeI53Bf9cSMR7/s2HU/z1Ao3EQqY9Vy2ItH5BDunehXqW8axp0kdZQ2iyBOlcr1Ue",
-	"rW+CNWfnUvTU4zUIeFKfra2XaqgfmZqZ/X/Q2w6LhBsDFZ0MRRiVQmyxrbITJNchuXCSupr+SW7AyAFB",
-	"/C1Oq+nPAA==",
+	"zFbrjhs1FH4Vy/QHl9lNthek5l/oRhDRpkuaIqFqidyZk8RlxjPYnrbLKtLulouqrVjBA4DgCUKaqGEv",
+	"2Vc4fiNkz2RzRQVRVv0Vj499/J3vfP6cXerHURILEFrR0i5Vfgci5oblhFekjKUdJzJOQGoOLuLHAdhf",
+	"EGlESw9otfZ5+XZ1s1mvfHa/cq9BPXq/du/+1tbdeqOy2bxT2ayWm40vtirUo3cqlUa19rH7bFY3m43y",
+	"p5Ua9Wi11qjUa+XbzUq9frdOtz2qdxKgJaq05KJNux5tcQgDe+xSJAKlWBtWxLoelfB1yiUEFqgDPl0/",
+	"PSV++Ah8bXN9AizUnTqoJBbKpQxA+ZInmseClij+jkM8Ns/McxzikJh9HJt9c4Bjc4RnOMqmhmYP+zgy",
+	"+9hbp94Ce0oznapZ/uKvVhS8AD3ftQryHQDNRbvh5ncpCwJuwbJwa+bcFgsVeMvFjPCcYN+WYPZwaH7A",
+	"kUfwGMeupD1ziH8S7OMJ9nCAQzzBofnexnt2iGc4wJ7ZM0cEz+12HLiVL7GHQ3NA8GVGjvlxmYU5IEsk",
+	"/2IOyAbBAY7JRrFYtJyO8BT7OMYTHGOf4LlNbUEQ88yiyPGMJljG+IfFa17gmTk0363OQPDY7GHPHOGp",
+	"RRhxcRtEW3doaWOFALlTX8SeThZ9eH1xT8K0BmlL+PIBW/umuHZz+4N31y6G771/ha5IHHGR6oyWViwj",
+	"pmmJcqGvXbWY2FMeWZncuF50K7OvKT4uNLRB2jyCRfBaMt8GLhe0zQOag58X6JSZZdnbHFy0YnfpuQ5t",
+	"7BYLQQRMkvJWlXr0MUiVUVBcL64XLUNxAoIlnJboNTflOtZxzBdYwgsdd/vtZxv0Cip/dWz07QU3R5nG",
+	"B7nGn+E5nuXjFytMwIqf2TzVgJZs+sxpqKUiMxsH42qxmFms0CAcBJYkIffd1sIjFYupTdvRFQktWqLv",
+	"FKY+XsiiqrDgZY6z+YIaHSC2E6A06TBFVOr7AAEE665JmrWVbVAOddvOOZ6izHLWbFPU39P1M47xFfad",
+	"Lp7npmAOrOeYwznXIRMZWloHeJw7K75ycnRSXOYw5ErPeJ/6r1RyDZF6HaczB1pB5apkUrKdf0uwR2+8",
+	"wWZfPNcrUNwD+RgkgTw+bewcfdtdjyaxWtXI3ya9MD9dtHDh2SBm39qHfQPd85C5BZ4SHLmn48zuMt9m",
+	"4ex1wTGeLrfVl8A0zPKcuQUo/VEc7LwxwuY6OW9JWqbQXVLTxv939D8UDWEiIIwIeEIkqDiVPrgFDwEE",
+	"yXgLCFOE2XAaaiey65ckMotaZULz4zQMiIg1SUUAUmmLW89UFaRAdEy4eMxCHhC1IzR7mqO9eWloJ2j8",
+	"WLRC7mtFnnDdcUD9VEoQmti/XUDiFtEX1WUwN25cCsxbIbcw8pv79jnGTGg3//8xeS263sXM3Kbudvev",
+	"AQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

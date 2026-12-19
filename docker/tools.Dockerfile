@@ -30,6 +30,9 @@ COPY package.json package-lock.json ./
 COPY frontend/package.json ./frontend/
 COPY api/package.json ./api/
 RUN --mount=type=cache,target=/root/.npm npm ci --workspace frontend
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN node_modules/.bin/playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/commitlint
 COPY package.json package-lock.json ./
