@@ -18,3 +18,54 @@ model HealthResponse {
 @operationId("getHealth")
 @tag("Health")
 op getHealth(): HealthResponse;
+
+/** Тип встречи, который владелец календаря предлагает гостю. */
+@extension("additionalProperties", false)
+model MeetingType {
+  @minLength(1)
+  @maxLength(64)
+  @pattern("^[a-z0-9]+(-[a-z0-9]+)*$")
+  id: string;
+
+  /** От 1 до 100 символов после удаления пробельных символов по краям. */
+  @minLength(1)
+  name: string;
+
+  /** От 1 до 1000 символов после удаления пробельных символов по краям. */
+  @minLength(1)
+  description: string;
+
+  @minValue(1)
+  @maxValue(540)
+  minutes: int32;
+}
+
+@error
+model ApiError {
+  code: "INVALID_REQUEST" | "UNSUPPORTED_MEDIA_TYPE" | "MEETING_TYPE_ID_TAKEN" | "INTERNAL_ERROR";
+  message: string;
+  field?: string;
+}
+
+@error
+model Failure<Status extends int32> {
+  @statusCode status: Status;
+  @body error: ApiError;
+}
+
+/** Возвращает типы встреч в порядке создания. */
+@route("/api/meeting-types")
+@get
+@operationId("listMeetingTypes")
+@tag("MeetingTypes")
+op listMeetingTypes(): MeetingType[] | Failure<500>;
+
+/** Создаёт тип встречи с уникальным идентификатором. */
+@route("/api/meeting-types")
+@post
+@operationId("createMeetingType")
+@tag("MeetingTypes")
+op createMeetingType(@body meetingType: MeetingType): {
+  @statusCode status: 201;
+  @body result: MeetingType;
+} | Failure<400> | Failure<409> | Failure<415> | Failure<500>;

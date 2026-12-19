@@ -21,6 +21,7 @@ body {
 }
 
 .calendar .page-title {
+  overflow-wrap: anywhere;
   text-align: center;
   font-size: clamp(26px, 5vw, 40px);
   letter-spacing: -0.035em;
@@ -35,6 +36,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 28px;
+}
+
+.calendar .owner-form,
+.calendar .meeting-card {
+  overflow-wrap: anywhere;
   padding: clamp(24px, 5vw, 40px);
   border: 1px solid #e2e4f0;
   border-radius: 22px;
