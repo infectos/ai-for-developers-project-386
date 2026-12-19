@@ -85,6 +85,46 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MeetingType'
+  /api/meeting-types/{id}/availability:
+    get:
+      operationId: getAvailability
+      description: Возвращает календарь свободных слотов выбранного типа встречи.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - MeetingTypes
 components:
   schemas:
     ApiError:
@@ -99,11 +139,41 @@ components:
             - INVALID_REQUEST
             - UNSUPPORTED_MEDIA_TYPE
             - MEETING_TYPE_ID_TAKEN
+            - MEETING_TYPE_NOT_FOUND
             - INTERNAL_ERROR
         message:
           type: string
         field:
           type: string
+    Availability:
+      type: object
+      required:
+        - meetingType
+        - days
+      properties:
+        meetingType:
+          $ref: '#/components/schemas/MeetingType'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/Day'
+          minItems: 14
+          maxItems: 14
+      description: Тип встречи и окно записи, начиная с сегодняшнего дня по Москве.
+    Day:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          format: date
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slot'
+      description: Дата по Москве и свободные слоты в порядке начала.
     HealthResponse:
       type: object
       required:
@@ -142,3 +212,16 @@ components:
           maximum: 540
       description: Тип встречи, который владелец календаря предлагает гостю.
       additionalProperties: false
+    Slot:
+      type: object
+      required:
+        - startsAt
+        - endsAt
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+      description: Свободный слот. Начало и окончание передаются в UTC.

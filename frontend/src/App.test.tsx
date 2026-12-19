@@ -13,6 +13,11 @@ const consultation: MeetingType = {
   minutes: 30,
 }
 
+const emptyDays = Array.from({ length: 14 }, (_, index) => ({
+  date: `2026-12-${16 + index}`,
+  slots: [],
+}))
+
 const request = vi.fn<typeof fetch>()
 
 afterEach(() => {
@@ -29,6 +34,7 @@ function openPage(path: string) {
     <MantineProvider env="test">
       <App />
     </MantineProvider>,
+    { reactStrictMode: true },
   )
 }
 
@@ -49,7 +55,8 @@ it('ведёт на страницу записи для выбранного т
     { id: 'intro', name: 'Знакомство', description: 'Обсудим цели.', minutes: 15 },
     { id: 'review', name: 'Разбор', description: 'Разберём проект.', minutes: 45 },
   ]
-  request.mockImplementation(() => Promise.resolve(Response.json(types)))
+  request.mockResolvedValueOnce(Response.json(types))
+  request.mockResolvedValueOnce(Response.json({ meetingType: types[1], days: emptyDays }))
   openPage('/')
 
   const card = await screen.findByRole('article', { name: 'Разбор' })
@@ -61,25 +68,87 @@ it('ведёт на страницу записи для выбранного т
   await screen.findByRole('heading', { name: 'Разбор' })
   screen.getByText('45 минут')
   expect(screen.queryByText('Знакомство')).toBeNull()
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    '/api/meeting-types',
+    '/api/meeting-types/review/availability',
+  ])
 })
 
 it('сохраняет тип встречи при прямом открытии ссылки и позволяет вернуться к выбору', async () => {
-  request.mockResolvedValueOnce(Response.json([consultation]))
+  const availability = vi.spyOn(meetingTypesApi, 'getAvailability')
+  request.mockResolvedValueOnce(Response.json({ meetingType: consultation, days: emptyDays }))
   openPage('/book/consultation')
 
+  screen.getByText('Загружаем календарь…')
   await screen.findByRole('heading', { name: 'Консультация' })
   screen.getByText('30 минут')
-  screen.getByText('Выбор времени пока недоступен.')
+  screen.getByText(consultation.description)
+  expect(availability).toHaveBeenCalledWith({ id: 'consultation' })
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledWith(
+    '/api/meeting-types/consultation/availability',
+    expect.objectContaining({ method: 'GET' }),
+  )
   expect(screen.getByRole('link', { name: 'К выбору типа встречи' }).getAttribute('href')).toBe('/')
 })
 
-it('предлагает вернуться к выбору, если тип встречи неизвестен', async () => {
-  request.mockResolvedValueOnce(Response.json([consultation]))
-  openPage('/book/unknown')
+it('позволяет выбрать свободный слот по Москве без создания записи и сменить дату', async () => {
+  const days = [
+    {
+      date: '2026-12-16',
+      slots: [{ startsAt: '2026-12-16T07:15:00Z', endsAt: '2026-12-16T07:45:00Z' }],
+    },
+    emptyDays[1],
+    {
+      date: '2026-12-18',
+      slots: [{ startsAt: '2026-12-18T07:00:00Z', endsAt: '2026-12-18T07:30:00Z' }],
+    },
+    ...emptyDays.slice(3),
+  ]
+  request.mockResolvedValueOnce(Response.json({ meetingType: consultation, days }))
+  openPage('/book/consultation')
 
-  await screen.findByRole('heading', { name: 'Тип встречи не найден' })
+  const friday = await screen.findByRole('button', { name: '18 декабря' })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '19 декабря' }).disabled).toBe(true)
+  fireEvent.click(friday)
+  screen.getByRole('button', { name: '18 декабря', pressed: true })
+  fireEvent.click(screen.getByRole('button', { name: '10:00–10:30 МСК' }))
+  screen.getByRole('button', { name: '10:00–10:30 МСК', pressed: true })
+
+  fireEvent.click(screen.getByRole('button', { name: '16 декабря' }))
+  screen.getByRole('button', { name: '10:15–10:45 МСК', pressed: false })
+  expect(screen.queryByRole('button', { name: '10:00–10:30 МСК' })).toBeNull()
+  fireEvent.click(friday)
+  screen.getByRole('button', { name: '10:00–10:30 МСК', pressed: false })
+  expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['GET'])
+})
+
+it('показывает все даты и ссылку возврата, если окно записи пусто', async () => {
+  request.mockResolvedValueOnce(Response.json({ meetingType: consultation, days: emptyDays }))
+  openPage('/book/consultation')
+
+  await screen.findByText('На ближайшие 14 дней свободного времени нет')
+  const dates = screen.getAllByRole<HTMLButtonElement>('button', { name: /декабря/ })
+  expect(dates).toHaveLength(14)
+  expect(dates.every((date) => date.disabled)).toBe(true)
   expect(screen.getByRole('link', { name: 'К выбору типа встречи' }).getAttribute('href')).toBe('/')
 })
+
+it.each([
+  ['unknown', 404, 'MEETING_TYPE_NOT_FOUND'],
+  ['BAD', 400, 'INVALID_REQUEST'],
+] as const)(
+  'предлагает вернуться к выбору при ошибке ссылки /book/%s',
+  async (id, status, code) => {
+    request.mockResolvedValueOnce(Response.json({ code, message: 'Ошибка ссылки' }, { status }))
+    openPage(`/book/${id}`)
+
+    await screen.findByRole('heading', { name: 'Тип встречи не найден' })
+    expect(screen.getByRole('link', { name: 'К выбору типа встречи' }).getAttribute('href')).toBe(
+      '/',
+    )
+  },
+)
 
 it('показывает загрузку, затем пустой список и ссылку для владельца календаря', async () => {
   const list = vi.spyOn(meetingTypesApi, 'listMeetingTypes')
@@ -97,22 +166,38 @@ it('показывает загрузку, затем пустой список 
   )
 })
 
-it.each(['/', '/book/consultation'])(
-  'после сбоя чтения на %s предлагает запросить типы встреч заново',
-  async (path) => {
+it.each([
+  {
+    path: '/',
+    url: '/api/meeting-types',
+    message: 'Не удалось загрузить типы встреч',
+    result: [consultation],
+  },
+  {
+    path: '/book/consultation',
+    url: '/api/meeting-types/consultation/availability',
+    message: 'Не удалось загрузить календарь',
+    result: { meetingType: consultation, days: emptyDays },
+  },
+])(
+  'после сбоя чтения на $path предлагает повторить запрос',
+  async ({ path, url, message, result }) => {
     request.mockResolvedValueOnce(
       Response.json({ code: 'INTERNAL_ERROR', message: 'Ошибка сервера' }, { status: 500 }),
     )
-    request.mockResolvedValueOnce(Response.json([consultation]))
+    request.mockResolvedValueOnce(Response.json(result))
     openPage(path)
 
-    await screen.findByText('Не удалось загрузить типы встреч')
+    await screen.findByText(message)
     expect(screen.queryByText('Типов встреч пока нет')).toBeNull()
     expect(screen.queryByText('Тип встречи не найден')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
 
     await screen.findByRole('heading', { name: 'Консультация' })
-    expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'GET'])
+    expect(request.mock.calls.map(([endpoint, options]) => [endpoint, options?.method])).toEqual([
+      [url, 'GET'],
+      [url, 'GET'],
+    ])
   },
 )
 

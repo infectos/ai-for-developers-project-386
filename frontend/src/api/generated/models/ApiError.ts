@@ -41,6 +41,7 @@ export const ApiErrorCodeEnum = {
     InvalidRequest: 'INVALID_REQUEST',
     UnsupportedMediaType: 'UNSUPPORTED_MEDIA_TYPE',
     MeetingTypeIdTaken: 'MEETING_TYPE_ID_TAKEN',
+    MeetingTypeNotFound: 'MEETING_TYPE_NOT_FOUND',
     InternalError: 'INTERNAL_ERROR',
 } as const;
 export type ApiErrorCodeEnum = typeof ApiErrorCodeEnum[keyof typeof ApiErrorCodeEnum];

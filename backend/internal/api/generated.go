@@ -13,10 +13,12 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for ApiErrorCode.
@@ -24,6 +26,7 @@ const (
 	INTERNALERROR        ApiErrorCode = "INTERNAL_ERROR"
 	INVALIDREQUEST       ApiErrorCode = "INVALID_REQUEST"
 	MEETINGTYPEIDTAKEN   ApiErrorCode = "MEETING_TYPE_ID_TAKEN"
+	MEETINGTYPENOTFOUND  ApiErrorCode = "MEETING_TYPE_NOT_FOUND"
 	UNSUPPORTEDMEDIATYPE ApiErrorCode = "UNSUPPORTED_MEDIA_TYPE"
 )
 
@@ -35,6 +38,8 @@ func (e ApiErrorCode) Valid() bool {
 	case INVALIDREQUEST:
 		return true
 	case MEETINGTYPEIDTAKEN:
+		return true
+	case MEETINGTYPENOTFOUND:
 		return true
 	case UNSUPPORTEDMEDIATYPE:
 		return true
@@ -68,6 +73,20 @@ type ApiError struct {
 // ApiErrorCode defines model for ApiError.Code.
 type ApiErrorCode string
 
+// Availability Тип встречи и окно записи, начиная с сегодняшнего дня по Москве.
+type Availability struct {
+	Days []Day `json:"days"`
+
+	// MeetingType Тип встречи, который владелец календаря предлагает гостю.
+	MeetingType MeetingType `json:"meetingType"`
+}
+
+// Day Дата по Москве и свободные слоты в порядке начала.
+type Day struct {
+	Date  openapi_types.Date `json:"date"`
+	Slots []Slot             `json:"slots"`
+}
+
 // HealthResponse Текущее состояние сервиса.
 type HealthResponse struct {
 	Status HealthResponseStatus `json:"status"`
@@ -87,6 +106,12 @@ type MeetingType struct {
 	Name string `json:"name"`
 }
 
+// Slot Свободный слот. Начало и окончание передаются в UTC.
+type Slot struct {
+	EndsAt   time.Time `json:"endsAt"`
+	StartsAt time.Time `json:"startsAt"`
+}
+
 // CreateMeetingTypeJSONRequestBody defines body for CreateMeetingType for application/json ContentType.
 type CreateMeetingTypeJSONRequestBody = MeetingType
 
@@ -101,6 +126,9 @@ type ServerInterface interface {
 
 	// (POST /api/meeting-types)
 	CreateMeetingType(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/meeting-types/{id}/availability)
+	GetAvailability(w http.ResponseWriter, r *http.Request, id string)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -118,6 +146,11 @@ func (_ Unimplemented) ListMeetingTypes(w http.ResponseWriter, r *http.Request) 
 
 // (POST /api/meeting-types)
 func (_ Unimplemented) CreateMeetingType(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/meeting-types/{id}/availability)
+func (_ Unimplemented) GetAvailability(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -163,6 +196,32 @@ func (siw *ServerInterfaceWrapper) CreateMeetingType(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateMeetingType(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAvailability operation middleware
+func (siw *ServerInterfaceWrapper) GetAvailability(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAvailability(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -294,6 +353,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/meeting-types", wrapper.CreateMeetingType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/meeting-types/{id}/availability", wrapper.GetAvailability)
 	})
 
 	return r
@@ -433,6 +495,70 @@ func (response CreateMeetingType500JSONResponse) VisitCreateMeetingTypeResponse(
 	return err
 }
 
+type GetAvailabilityRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetAvailabilityResponseObject interface {
+	VisitGetAvailabilityResponse(w http.ResponseWriter) error
+}
+
+type GetAvailability200JSONResponse Availability
+
+func (response GetAvailability200JSONResponse) VisitGetAvailabilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAvailability400JSONResponse ApiError
+
+func (response GetAvailability400JSONResponse) VisitGetAvailabilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAvailability404JSONResponse ApiError
+
+func (response GetAvailability404JSONResponse) VisitGetAvailabilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAvailability500JSONResponse ApiError
+
+func (response GetAvailability500JSONResponse) VisitGetAvailabilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
@@ -444,6 +570,9 @@ type StrictServerInterface interface {
 
 	// (POST /api/meeting-types)
 	CreateMeetingType(ctx context.Context, request CreateMeetingTypeRequestObject) (CreateMeetingTypeResponseObject, error)
+
+	// (GET /api/meeting-types/{id}/availability)
+	GetAvailability(ctx context.Context, request GetAvailabilityRequestObject) (GetAvailabilityResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -567,30 +696,62 @@ func (sh *strictHandler) CreateMeetingType(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// GetAvailability operation middleware
+func (sh *strictHandler) GetAvailability(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetAvailabilityRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAvailability(ctx, request.(GetAvailabilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAvailability")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAvailabilityResponseObject); ok {
+		if err := validResponse.VisitGetAvailabilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"zFbrjhs1FH4Vy/QHl9lNthek5l/oRhDRpkuaIqFqidyZk8RlxjPYnrbLKtLulouqrVjBA4DgCUKaqGEv",
-	"2Vc4fiNkz2RzRQVRVv0Vj499/J3vfP6cXerHURILEFrR0i5Vfgci5oblhFekjKUdJzJOQGoOLuLHAdhf",
-	"EGlESw9otfZ5+XZ1s1mvfHa/cq9BPXq/du/+1tbdeqOy2bxT2ayWm40vtirUo3cqlUa19rH7bFY3m43y",
-	"p5Ua9Wi11qjUa+XbzUq9frdOtz2qdxKgJaq05KJNux5tcQgDe+xSJAKlWBtWxLoelfB1yiUEFqgDPl0/",
-	"PSV++Ah8bXN9AizUnTqoJBbKpQxA+ZInmseClij+jkM8Ns/McxzikJh9HJt9c4Bjc4RnOMqmhmYP+zgy",
-	"+9hbp94Ce0oznapZ/uKvVhS8AD3ftQryHQDNRbvh5ncpCwJuwbJwa+bcFgsVeMvFjPCcYN+WYPZwaH7A",
-	"kUfwGMeupD1ziH8S7OMJ9nCAQzzBofnexnt2iGc4wJ7ZM0cEz+12HLiVL7GHQ3NA8GVGjvlxmYU5IEsk",
-	"/2IOyAbBAY7JRrFYtJyO8BT7OMYTHGOf4LlNbUEQ88yiyPGMJljG+IfFa17gmTk0363OQPDY7GHPHOGp",
-	"RRhxcRtEW3doaWOFALlTX8SeThZ9eH1xT8K0BmlL+PIBW/umuHZz+4N31y6G771/ha5IHHGR6oyWViwj",
-	"pmmJcqGvXbWY2FMeWZncuF50K7OvKT4uNLRB2jyCRfBaMt8GLhe0zQOag58X6JSZZdnbHFy0YnfpuQ5t",
-	"7BYLQQRMkvJWlXr0MUiVUVBcL64XLUNxAoIlnJboNTflOtZxzBdYwgsdd/vtZxv0Cip/dWz07QU3R5nG",
-	"B7nGn+E5nuXjFytMwIqf2TzVgJZs+sxpqKUiMxsH42qxmFms0CAcBJYkIffd1sIjFYupTdvRFQktWqLv",
-	"FKY+XsiiqrDgZY6z+YIaHSC2E6A06TBFVOr7AAEE665JmrWVbVAOddvOOZ6izHLWbFPU39P1M47xFfad",
-	"Lp7npmAOrOeYwznXIRMZWloHeJw7K75ycnRSXOYw5ErPeJ/6r1RyDZF6HaczB1pB5apkUrKdf0uwR2+8",
-	"wWZfPNcrUNwD+RgkgTw+bewcfdtdjyaxWtXI3ya9MD9dtHDh2SBm39qHfQPd85C5BZ4SHLmn48zuMt9m",
-	"4ex1wTGeLrfVl8A0zPKcuQUo/VEc7LwxwuY6OW9JWqbQXVLTxv939D8UDWEiIIwIeEIkqDiVPrgFDwEE",
-	"yXgLCFOE2XAaaiey65ckMotaZULz4zQMiIg1SUUAUmmLW89UFaRAdEy4eMxCHhC1IzR7mqO9eWloJ2j8",
-	"WLRC7mtFnnDdcUD9VEoQmti/XUDiFtEX1WUwN25cCsxbIbcw8pv79jnGTGg3//8xeS263sXM3Kbudvev",
-	"AQA=",
+	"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",
+	"LOMfZDswMbVzEfZxK9jxxiOJTZ31zq8DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

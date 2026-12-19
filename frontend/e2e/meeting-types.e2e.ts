@@ -1,14 +1,21 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 
+test.use({ timezoneId: 'Asia/Tokyo' })
+
 async function expectConsultation(page: Page) {
   await expect(page).toHaveURL('/book/consultation')
   await expect(page.getByRole('heading', { name: 'Консультация' })).toBeVisible()
   await expect(page.getByText('30 минут')).toBeVisible()
-  await expect(page.getByText('Выбор времени пока недоступен')).toBeVisible()
+  const dates = page.getByRole('button', { name: /декабря/ })
+  await expect(dates).toHaveCount(14)
+  await expect(dates.first()).toHaveAccessibleName('16 декабря')
+  await expect(dates.last()).toHaveAccessibleName('29 декабря')
+  await expect(page.getByRole('button', { name: '19 декабря' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '20 декабря' })).toBeDisabled()
 }
 
-test('Владелец создаёт тип встречи, гость выбирает его на главной или по прямой ссылке', async ({
+test('Владелец создаёт тип встречи, гость открывает календарь и выбирает свободный слот', async ({
   browser,
   baseURL,
   page,
@@ -64,4 +71,8 @@ test('Владелец создаёт тип встречи, гость выби
   await expectConsultation(page)
   await page.reload()
   await expectConsultation(page)
+  await page.getByRole('button', { name: '18 декабря' }).click()
+  const slot = page.getByRole('button', { name: '10:00–10:30 МСК' })
+  await slot.click()
+  await expect(slot).toHaveAttribute('aria-pressed', 'true')
 })

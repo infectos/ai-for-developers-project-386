@@ -20,7 +20,12 @@ const consultation = `{"id":"consultation","name":"Консультация","de
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	handler, err := server.NewHandler()
+	return newTestServerWithClock(t, time.Now)
+}
+
+func newTestServerWithClock(t *testing.T, now func() time.Time) *httptest.Server {
+	t.Helper()
+	handler, err := server.NewHandlerWithClock(now)
 	if err != nil {
 		t.Fatal(err)
 	}

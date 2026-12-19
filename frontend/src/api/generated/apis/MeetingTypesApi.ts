@@ -19,6 +19,11 @@ import {
     ApiErrorToJSON,
 } from '../models/ApiError';
 import {
+    type Availability,
+    AvailabilityFromJSON,
+    AvailabilityToJSON,
+} from '../models/Availability';
+import {
     type MeetingType,
     MeetingTypeFromJSON,
     MeetingTypeToJSON,
@@ -29,6 +34,13 @@ export interface CreateMeetingTypeRequest {
      *
      */
     meetingType: MeetingType;
+}
+
+export interface GetAvailabilityRequest {
+    /**
+     *
+     */
+    id: string;
 }
 
 /**
@@ -80,6 +92,51 @@ export class MeetingTypesApi extends runtime.BaseAPI {
      */
     async createMeetingType(requestParameters: CreateMeetingTypeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<MeetingType> {
         const response = await this.createMeetingTypeRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for getAvailability without sending the request
+     */
+    async getAvailabilityRequestOpts(requestParameters: GetAvailabilityRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling getAvailability().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/meeting-types/{id}/availability`;
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Возвращает календарь свободных слотов выбранного типа встречи.
+     */
+    async getAvailabilityRaw(requestParameters: GetAvailabilityRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Availability>> {
+        const requestOptions = await this.getAvailabilityRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => AvailabilityFromJSON(jsonValue));
+    }
+
+    /**
+     * Возвращает календарь свободных слотов выбранного типа встречи.
+     */
+    async getAvailability(requestParameters: GetAvailabilityRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Availability> {
+        const response = await this.getAvailabilityRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

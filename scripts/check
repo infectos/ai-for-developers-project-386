@@ -114,6 +114,7 @@ case "$#:${1-}" in
     (cd "$tmp/frontend" && npm test)
     build
     echo "==> Playwright (Chromium)"
+    go -C backend build -tags=e2e -o "$tmp/server" ./cmd/server
     (cd "$tmp/frontend" && playwright test)
     ;;
   *) usage ;;
