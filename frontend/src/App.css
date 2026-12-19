@@ -50,6 +50,15 @@ body {
     0 2px 6px #26295105;
 }
 
+.upcoming {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .duration {
   width: fit-content;
   padding: 4px 10px;

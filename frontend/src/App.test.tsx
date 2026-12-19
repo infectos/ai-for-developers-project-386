@@ -23,12 +23,13 @@ const request = vi.fn<typeof fetch>()
 afterEach(() => {
   cleanup()
   request.mockReset()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-function openPage(path: string) {
-  vi.stubGlobal('fetch', request)
+function openPage(path: string, network: typeof fetch = request) {
+  vi.stubGlobal('fetch', network)
   window.history.replaceState(null, '', path)
   render(
     <MantineProvider env="test">
@@ -438,8 +439,114 @@ it.each([
   },
 )
 
-function submitMeetingType(values = consultation) {
+it('при открытии страницы владельца загружает предстоящие встречи и сообщает о пустом списке', async () => {
+  const list = vi.spyOn(bookingsApi, 'listUpcomingMeetings')
+  request.mockResolvedValueOnce(Response.json([]))
   openPage('/owner')
+
+  screen.getByRole('heading', { name: 'Предстоящие встречи' })
+  screen.getByText('Загружаем предстоящие встречи…')
+  screen.getByRole('button', { name: 'Создать тип встречи' })
+  await screen.findByText('Предстоящих встреч нет')
+  expect(list).toHaveBeenCalledOnce()
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledWith(
+    '/api/bookings/upcoming',
+    expect.objectContaining({ method: 'GET' }),
+  )
+})
+
+const upcoming = [
+  {
+    id: 'booking-2',
+    meetingTypeId: 'consultation',
+    name: 'Консультация',
+    minutes: 30,
+    startsAt: '2026-12-18T07:00:00Z',
+    endsAt: '2026-12-18T07:30:00Z',
+  },
+  {
+    id: 'booking-1',
+    meetingTypeId: 'intro',
+    name: 'Знакомство',
+    minutes: 15,
+    startsAt: '2026-12-18T07:30:00Z',
+    endsAt: '2026-12-18T07:45:00Z',
+  },
+]
+
+it('показывает владельцу предстоящие встречи разных типов по Москве, ближайшую первой', async () => {
+  request.mockResolvedValueOnce(Response.json(upcoming))
+  openPage('/owner')
+
+  const rows = await screen.findAllByRole('listitem')
+  expect(rows).toHaveLength(2)
+  within(rows[0]).getByText('Консультация')
+  within(rows[0]).getByText(/18 декабря 2026.*10:00–10:30 МСК/)
+  within(rows[0]).getByText('30 минут')
+  within(rows[1]).getByText('Знакомство')
+  within(rows[1]).getByText(/18 декабря 2026.*10:30–10:45 МСК/)
+  within(rows[1]).getByText('15 минут')
+  expect(screen.getByRole('list').textContent).not.toMatch(/booking-|consultation|intro/)
+})
+
+it('после ошибки первой загрузки предстоящих встреч предлагает повторить чтение', async () => {
+  request.mockResolvedValueOnce(
+    Response.json({ code: 'INTERNAL_ERROR', message: 'Ошибка сервера' }, { status: 500 }),
+  )
+  request.mockResolvedValueOnce(Response.json([]))
+  openPage('/owner')
+
+  await screen.findByText('Не удалось загрузить предстоящие встречи')
+  expect(screen.queryByText('Предстоящих встреч нет')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+  await screen.findByText('Предстоящих встреч нет')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(request.mock.calls.map(([url, options]) => [url, options?.method])).toEqual([
+    ['/api/bookings/upcoming', 'GET'],
+    ['/api/bookings/upcoming', 'GET'],
+  ])
+})
+
+it('при сбое обновления сохраняет предстоящие встречи до следующего успешного чтения', async () => {
+  vi.setSystemTime(new Date('2026-12-18T06:59:00Z'))
+  request.mockResolvedValueOnce(Response.json(upcoming))
+  request.mockRejectedValueOnce(new TypeError('Network error'))
+  request.mockResolvedValueOnce(Response.json([upcoming[1]]))
+  request.mockResolvedValueOnce(Response.json([]))
+  openPage('/owner')
+
+  await screen.findByText('Консультация')
+  vi.setSystemTime(new Date('2026-12-18T07:00:00Z'))
+  expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  expect(request).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))
+  await screen.findByText('Не удалось обновить список')
+  screen.getByText('Консультация')
+  screen.getByText('Знакомство')
+
+  vi.setSystemTime(new Date('2026-12-18T07:01:00Z'))
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))
+  const row = await screen.findByRole('listitem')
+  within(row).getByText('Знакомство')
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  vi.setSystemTime(new Date('2026-12-18T07:30:00Z'))
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))
+  await screen.findByText('Предстоящих встреч нет')
+  expect(screen.queryByRole('listitem')).toBeNull()
+  expect(request.mock.calls.map(([, options]) => options?.method)).toEqual([
+    'GET',
+    'GET',
+    'GET',
+    'GET',
+  ])
+})
+
+function submitMeetingType(values = consultation) {
+  openPage('/owner', async (url, options) =>
+    url === '/api/bookings/upcoming' ? Response.json([]) : request(url, options),
+  )
   const fields = {
     id: screen.getByLabelText<HTMLInputElement>(/Идентификатор/),
     name: screen.getByLabelText<HTMLInputElement>(/Название/),

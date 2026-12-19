@@ -1,6 +1,12 @@
 import type { Slot } from './api/generated'
 
-export const meetingDate = new Intl.DateTimeFormat('ru', {
+export const duration = new Intl.NumberFormat('ru', {
+  style: 'unit',
+  unit: 'minute',
+  unitDisplay: 'long',
+})
+
+const meetingDate = new Intl.DateTimeFormat('ru', {
   timeZone: 'Europe/Moscow',
   day: 'numeric',
   month: 'long',
@@ -15,4 +21,8 @@ const time = new Intl.DateTimeFormat('ru', {
 
 export function slotLabel({ startsAt, endsAt }: Slot) {
   return `${time.format(startsAt)}–${time.format(endsAt)} МСК`
+}
+
+export function meetingLabel(slot: Slot) {
+  return `${meetingDate.format(slot.startsAt)} · ${slotLabel(slot)}`
 }

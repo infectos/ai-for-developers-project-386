@@ -54,10 +54,14 @@ func assertFreeSlots(t *testing.T, ts *httptest.Server, meetingTypeID string, ta
 }
 
 func TestConcurrentBookings(t *testing.T) {
-	type slot struct{ meetingTypeID, start, end string }
-	long := slot{"hour", "2026-12-18T07:00:00Z", "2026-12-18T08:00:00Z"}
-	overlapping := slot{"consultation", "2026-12-18T07:45:00Z", "2026-12-18T08:15:00Z"}
-	adjacent := slot{"consultation", "2026-12-18T08:00:00Z", "2026-12-18T08:30:00Z"}
+	type slot struct {
+		meetingTypeID, start, end string
+		name                      string
+		minutes                   int
+	}
+	long := slot{"hour", "2026-12-18T07:00:00Z", "2026-12-18T08:00:00Z", "Разбор", 60}
+	overlapping := slot{"consultation", "2026-12-18T07:45:00Z", "2026-12-18T08:15:00Z", "Консультация", 30}
+	adjacent := slot{"consultation", "2026-12-18T08:00:00Z", "2026-12-18T08:30:00Z", "Консультация", 30}
 	for _, tc := range []struct {
 		name        string
 		slots       [2]slot
@@ -97,6 +101,7 @@ func TestConcurrentBookings(t *testing.T) {
 				}()
 			}
 			var taken [][2]string
+			var meetings []string
 			ids := make(map[string]bool)
 			for i, resp := range responses {
 				if errs[i] != nil {
@@ -113,6 +118,10 @@ func TestConcurrentBookings(t *testing.T) {
 					s := tc.slots[i]
 					assertJSON(t, body, fmt.Sprintf(`{"id":%q,"meetingTypeId":%q,"startsAt":%q,"endsAt":%q}`, id, s.meetingTypeID, s.start, s.end))
 					taken = append(taken, [2]string{s.start, s.end})
+					meetings = append(meetings, fmt.Sprintf(
+						`{"id":%q,"meetingTypeId":%q,"startsAt":%q,"endsAt":%q,"name":%q,"minutes":%d}`,
+						id, s.meetingTypeID, s.start, s.end, s.name, s.minutes,
+					))
 				case http.StatusConflict:
 					assertAPIError(t, body, "SLOT_TAKEN", "startsAt")
 				default:
@@ -122,6 +131,7 @@ func TestConcurrentBookings(t *testing.T) {
 			if len(taken) != tc.wantCreated {
 				t.Fatalf("got %d bookings, want %d", len(taken), tc.wantCreated)
 			}
+			assertJSON(t, listUpcoming(t, ts), "["+strings.Join(meetings, ",")+"]")
 			for _, id := range []string{"hour", "consultation", "peer", "long"} {
 				assertFreeSlots(t, ts, id, taken...)
 			}

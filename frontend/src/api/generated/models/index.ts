@@ -8,3 +8,4 @@ export * from './Day';
 export * from './HealthResponse';
 export * from './MeetingType';
 export * from './Slot';
+export * from './UpcomingMeeting';

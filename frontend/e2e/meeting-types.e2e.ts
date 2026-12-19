@@ -26,6 +26,7 @@ test('Владелец создаёт тип встречи, гость выби
   await owner.goto('/')
   await owner.getByRole('link', { name: 'Владельцу' }).click()
   await expect(owner).toHaveURL('/owner')
+  await expect(owner.getByText('Предстоящих встреч нет')).toBeVisible()
 
   const id = owner.getByLabel(/Идентификатор/)
   const name = owner.getByLabel(/Название/)
@@ -50,7 +51,6 @@ test('Владелец создаёт тип встречи, гость выби
   await expect(name).toHaveValue('Знакомство')
   await expect(description).toHaveValue(details)
   await expect(minutes).toHaveValue('30')
-  await owner.close()
 
   await page.reload()
   const card = page.getByRole('article')
@@ -80,6 +80,17 @@ test('Владелец создаёт тип встречи, гость выби
   await expect(page.getByRole('heading', { name: 'Консультация' })).toBeVisible()
   await expect(page.getByText('30 минут')).toBeVisible()
   await expect(page.getByText(/18 декабря 2026.*10:00–10:30 МСК/)).toBeVisible()
+
+  await expect(owner.getByText('Предстоящих встреч нет')).toBeVisible()
+  const refresh = owner.getByRole('button', { name: 'Обновить', exact: true })
+  await expect(refresh).toBeVisible()
+  await refresh.click()
+  const meeting = owner.getByRole('listitem')
+  await expect(meeting).toHaveCount(1)
+  await expect(meeting.getByText('Консультация')).toBeVisible()
+  await expect(meeting.getByText('30 минут')).toBeVisible()
+  await expect(meeting.getByText(/18 декабря 2026.*10:00–10:30 МСК/)).toBeVisible()
+  await owner.close()
 })
 
 test('после записи другого гостя пересекающиеся слоты исчезают, а примыкающие остаются', async ({
@@ -99,6 +110,11 @@ test('после записи другого гостя пересекающие
   }
 
   const other = await browser.newPage({ baseURL })
+  const owner = await browser.newPage({ baseURL })
+  await owner.goto('/owner')
+  await expect(owner.getByText('Предстоящих встреч нет')).toBeVisible()
+  await owner.reload()
+  await expect(owner.getByText('Предстоящих встреч нет')).toBeVisible()
   await page.goto('/book/review')
   await other.goto('/book/consultation')
   await page.getByRole('button', { name: '18 декабря' }).click()
@@ -117,4 +133,13 @@ test('после записи другого гостя пересекающие
   await expect(other.getByRole('button', { name: '09:30–10:00 МСК' })).toBeEnabled()
   await expect(other.getByRole('button', { name: '11:00–11:30 МСК' })).toBeEnabled()
   await other.close()
+
+  await expect(owner.getByText('Предстоящих встреч нет')).toBeVisible()
+  await owner.getByRole('button', { name: 'Обновить', exact: true }).click()
+  const meeting = owner.getByRole('listitem')
+  await expect(meeting).toHaveCount(1)
+  await expect(meeting.getByText('Разбор')).toBeVisible()
+  await expect(meeting.getByText('60 минут')).toBeVisible()
+  await expect(meeting.getByText(/18 декабря 2026.*10:00–11:00 МСК/)).toBeVisible()
+  await owner.close()
 })

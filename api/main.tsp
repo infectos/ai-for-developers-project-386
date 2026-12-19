@@ -127,3 +127,17 @@ op createBooking(@body createBooking: CreateBooking): {
   @statusCode status: 201;
   @body result: Booking;
 } | Failure<400> | Failure<404> | Failure<409> | Failure<415> | Failure<422> | Failure<500>;
+
+/** Предстоящая встреча со сведениями о типе встречи. */
+model UpcomingMeeting {
+  ...Booking;
+  name: MeetingType.name;
+  minutes: MeetingType.minutes;
+}
+
+/** Возвращает записи всех типов с началом строго в будущем, ближайшую первой. */
+@route("/api/bookings/upcoming")
+@get
+@operationId("listUpcomingMeetings")
+@tag("Bookings")
+op listUpcomingMeetings(): UpcomingMeeting[] | Failure<500>;

@@ -3,17 +3,11 @@ import { Anchor, Button, Container, Group, Paper, Stack, Text, Title } from '@ma
 import { bookingsApi, meetingTypesApi, readApiError } from './api/client'
 import type { ApiError, Availability, Booking, MeetingType, Slot } from './api/generated'
 import { bookingPath } from './bookingPath'
-import { meetingDate, slotLabel } from './meetingTime'
+import { duration, meetingLabel } from './meetingTime'
 import { SlotPicker } from './SlotPicker'
 import { OwnerPage } from './OwnerPage'
 import calendar from './calendar.svg'
 import './App.css'
-
-const duration = new Intl.NumberFormat('ru', {
-  style: 'unit',
-  unit: 'minute',
-  unitDisplay: 'long',
-})
 
 function Duration({ minutes }: { minutes: number }) {
   return (
@@ -138,9 +132,7 @@ function BookingPage({ availability, notice, onRefresh, onNotFound }: BookingPag
             <Paper className="meeting-card" role="status">
               <Stack align="center" gap="xs">
                 <Title order={2}>Запись подтверждена</Title>
-                <Text>
-                  {meetingDate.format(booking.startsAt)} · {slotLabel(booking)}
-                </Text>
+                <Text>{meetingLabel(booking)}</Text>
               </Stack>
             </Paper>
           ) : failure ? (

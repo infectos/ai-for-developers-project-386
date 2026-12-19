@@ -28,6 +28,11 @@ import {
     CreateBookingFromJSON,
     CreateBookingToJSON,
 } from '../models/CreateBooking';
+import {
+    type UpcomingMeeting,
+    UpcomingMeetingFromJSON,
+    UpcomingMeetingToJSON,
+} from '../models/UpcomingMeeting';
 
 export interface CreateBookingRequest {
     /**
@@ -85,6 +90,43 @@ export class BookingsApi extends runtime.BaseAPI {
      */
     async createBooking(requestParameters: CreateBookingRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Booking> {
         const response = await this.createBookingRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listUpcomingMeetings without sending the request
+     */
+    async listUpcomingMeetingsRequestOpts(): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/api/bookings/upcoming`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Возвращает записи всех типов с началом строго в будущем, ближайшую первой.
+     */
+    async listUpcomingMeetingsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<UpcomingMeeting>>> {
+        const requestOptions = await this.listUpcomingMeetingsRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => jsonValue.map(UpcomingMeetingFromJSON));
+    }
+
+    /**
+     * Возвращает записи всех типов с началом строго в будущем, ближайшую первой.
+     */
+    async listUpcomingMeetings(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<UpcomingMeeting>> {
+        const response = await this.listUpcomingMeetingsRaw(initOverrides);
         return await response.value();
     }
 
