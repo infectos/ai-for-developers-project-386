@@ -41,6 +41,14 @@ func NewHandlerWithClock(now func() time.Time) (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(middleware.Logger)
 
+	index := func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "dist/index.html")
+	}
+	router.Get("/", index)
+	router.Get("/owner", index)
+	router.Get("/book/{id}", index)
+	router.Get("/assets/{file}", http.FileServer(http.Dir("dist")).ServeHTTP)
+
 	handler := &Handler{now: now, moscow: moscow, meetingTypes: make(map[string]api.MeetingType)}
 	strict := api.NewStrictHandlerWithOptions(handler, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  invalidRequest,
