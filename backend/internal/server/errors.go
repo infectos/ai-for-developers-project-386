@@ -40,6 +40,9 @@ func writeError(w http.ResponseWriter, status int, problem api.ApiError) {
 
 func invalidRequest(w http.ResponseWriter, _ *http.Request, err error) {
 	problem := api.ApiError{Code: api.INVALIDREQUEST, Message: "Проверьте данные запроса."}
+	if failure, ok := errors.AsType[*openapi3filter.RequestError](err); ok && failure.Parameter != nil {
+		problem.Field = &failure.Parameter.Name
+	}
 	if schemaError, ok := errors.AsType[*openapi3.SchemaError](err); ok {
 		if path := schemaError.JSONPointer(); len(path) > 0 {
 			problem.Field = &path[0]

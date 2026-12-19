@@ -42,7 +42,7 @@ model MeetingType {
 
 @error
 model ApiError {
-  code: "INVALID_REQUEST" | "UNSUPPORTED_MEDIA_TYPE" | "MEETING_TYPE_ID_TAKEN" | "INTERNAL_ERROR";
+  code: "INVALID_REQUEST" | "UNSUPPORTED_MEDIA_TYPE" | "MEETING_TYPE_ID_TAKEN" | "MEETING_TYPE_NOT_FOUND" | "INTERNAL_ERROR";
   message: string;
   field?: string;
 }
@@ -69,3 +69,30 @@ op createMeetingType(@body meetingType: MeetingType): {
   @statusCode status: 201;
   @body result: MeetingType;
 } | Failure<400> | Failure<409> | Failure<415> | Failure<500>;
+
+/** Свободный слот. Начало и окончание передаются в UTC. */
+model Slot {
+  startsAt: utcDateTime;
+  endsAt: utcDateTime;
+}
+
+/** Дата по Москве и свободные слоты в порядке начала. */
+model Day {
+  date: plainDate;
+  slots: Slot[];
+}
+
+/** Тип встречи и окно записи, начиная с сегодняшнего дня по Москве. */
+model Availability {
+  meetingType: MeetingType;
+  @minItems(14)
+  @maxItems(14)
+  days: Day[];
+}
+
+/** Возвращает календарь свободных слотов выбранного типа встречи. */
+@route("/api/meeting-types/{id}/availability")
+@get
+@operationId("getAvailability")
+@tag("MeetingTypes")
+op getAvailability(@path id: MeetingType.id): Availability | Failure<400> | Failure<404> | Failure<500>;

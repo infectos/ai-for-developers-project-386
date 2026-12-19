@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Anchor, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core'
-import { meetingTypesApi } from './api/client'
-import type { MeetingType } from './api/generated'
+import { meetingTypesApi, readApiError } from './api/client'
+import type { Availability, MeetingType } from './api/generated'
 import { bookingPath } from './bookingPath'
+import { SlotPicker } from './SlotPicker'
 import { OwnerPage } from './OwnerPage'
 import calendar from './calendar.svg'
 import './App.css'
@@ -65,16 +66,20 @@ function MeetingCards({ meetingTypes }: { meetingTypes: MeetingType[] }) {
   )
 }
 
-function BookingPage({ meetingType }: { meetingType?: MeetingType }) {
+function BookingPage({ availability }: { availability?: Availability }) {
+  const meetingType = availability?.meetingType
   return (
-    <Stack align="center" gap="lg">
+    <Stack align="center" gap="md" mt="xl">
       <Title order={1} className="page-title">
         {meetingType?.name ?? 'Тип встречи не найден'}
       </Title>
-      {meetingType && (
+      {availability && meetingType && (
         <>
           <Duration minutes={meetingType.minutes} />
-          <Text>Выбор времени пока недоступен.</Text>
+          <Text ta="center" c="#515b73" style={{ overflowWrap: 'anywhere' }}>
+            {meetingType.description}
+          </Text>
+          <SlotPicker days={availability.days} />
         </>
       )}
       <Button component="a" href="/" variant="light" color="indigo" size="md" radius="md">
@@ -84,47 +89,65 @@ function BookingPage({ meetingType }: { meetingType?: MeetingType }) {
   )
 }
 
+type GuestContent = MeetingType[] | Availability | 'loading' | 'error' | 'not-found'
+
 function GuestPage({ pathname }: { pathname: string }) {
-  const [meetingTypes, setMeetingTypes] = useState<MeetingType[] | 'loading' | 'error'>('loading')
+  const id = /^\/book\/([^/]+)$/.exec(pathname)?.[1]
+  const [content, setContent] = useState<GuestContent>(
+    pathname === '/' || id ? 'loading' : 'not-found',
+  )
 
   useEffect(() => {
-    if (meetingTypes !== 'loading') return
+    if (content !== 'loading') return
 
     let active = true
-    meetingTypesApi
-      .listMeetingTypes()
-      .then((types) => {
-        if (active) setMeetingTypes(types)
-      })
-      .catch(() => {
-        if (active) setMeetingTypes('error')
-      })
+    // В StrictMode первый эффект отменяется до отправки запроса.
+    queueMicrotask(async () => {
+      if (!active) return
+      try {
+        const result = id
+          ? await meetingTypesApi.getAvailability({ id })
+          : await meetingTypesApi.listMeetingTypes()
+        if (active) setContent(result)
+      } catch (error) {
+        const problem = await readApiError(error)
+        if (!active) return
+        if (
+          id &&
+          (problem?.code === 'MEETING_TYPE_NOT_FOUND' || problem?.code === 'INVALID_REQUEST')
+        ) {
+          setContent('not-found')
+        } else {
+          setContent('error')
+        }
+      }
+    })
     return () => {
       active = false
     }
-  }, [meetingTypes])
+  }, [content, id])
 
-  if (meetingTypes === 'error') {
+  if (content === 'not-found') return <BookingPage />
+  if (content === 'error') {
     return (
       <Stack align="center">
-        <Text role="alert">Не удалось загрузить типы встреч</Text>
-        <Button onClick={() => setMeetingTypes('loading')} color="#5144d7">
+        <Text role="alert">
+          {id ? 'Не удалось загрузить календарь' : 'Не удалось загрузить типы встреч'}
+        </Text>
+        <Button onClick={() => setContent('loading')} color="#5144d7">
           Повторить
         </Button>
       </Stack>
     )
   }
-  if (meetingTypes === 'loading')
+  if (content === 'loading')
     return (
       <Text role="status" ta="center">
-        Загружаем типы встреч…
+        {id ? 'Загружаем календарь…' : 'Загружаем типы встреч…'}
       </Text>
     )
-  if (pathname === '/') return <MeetingCards meetingTypes={meetingTypes} />
-
-  return (
-    <BookingPage meetingType={meetingTypes.find((type) => pathname === bookingPath(type.id))} />
-  )
+  if (Array.isArray(content)) return <MeetingCards meetingTypes={content} />
+  return <BookingPage availability={content} />
 }
 
 export default function App() {
@@ -145,11 +168,13 @@ export default function App() {
         <OwnerPage />
       ) : (
         <>
-          <img className="illustration" src={calendar} alt="" width="270" height="166" />
           {pathname === '/' && (
-            <Title order={1} className="page-title">
-              Выберите тип встречи
-            </Title>
+            <>
+              <img className="illustration" src={calendar} alt="" width="270" height="166" />
+              <Title order={1} className="page-title">
+                Выберите тип встречи
+              </Title>
+            </>
           )}
           <GuestPage pathname={pathname} />
           {pathname === '/' && (
