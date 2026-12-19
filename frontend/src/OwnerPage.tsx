@@ -1,4 +1,4 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import {
   Anchor,
   Button,
@@ -14,6 +14,7 @@ import { bookingsApi, meetingTypesApi, readApiError } from './api/client'
 import type { MeetingType, UpcomingMeeting } from './api/generated'
 import { bookingPath } from './bookingPath'
 import { duration, meetingLabel } from './meetingTime'
+import { useApiRead } from './useApiRead'
 
 type FormErrors = Partial<Record<keyof MeetingType, string>>
 
@@ -46,24 +47,15 @@ function UpcomingMeetings() {
   const [meetings, setMeetings] = useState<UpcomingMeeting[]>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
 
-  useEffect(() => {
-    if (status !== 'loading') return
-    let active = true
-    queueMicrotask(async () => {
-      if (!active) return
-      try {
-        const result = await bookingsApi.listUpcomingMeetings()
-        if (!active) return
-        setMeetings(result)
-        setStatus('ready')
-      } catch {
-        if (active) setStatus('error')
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [status])
+  useApiRead(
+    status === 'loading',
+    () => bookingsApi.listUpcomingMeetings(),
+    (result) => {
+      setMeetings(result)
+      setStatus('ready')
+    },
+    () => setStatus('error'),
+  )
 
   return (
     <Stack gap="sm">

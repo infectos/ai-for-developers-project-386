@@ -136,20 +136,23 @@ async function confirmSlot() {
   return confirm
 }
 
+function confirmedBooking(endsAt: string) {
+  return Response.json(
+    {
+      id: 'booking-1',
+      meetingTypeId: 'consultation',
+      startsAt: '2026-12-18T07:00:00Z',
+      endsAt,
+    },
+    { status: 201 },
+  )
+}
+
 it('подтверждает запись только по типу и началу слота и показывает сведения о звонке по Москве', async () => {
   openCalendar()
   const create = vi.spyOn(bookingsApi, 'createBooking')
-  request.mockResolvedValueOnce(
-    Response.json(
-      {
-        id: 'booking-1',
-        meetingTypeId: 'consultation',
-        startsAt: '2026-12-18T07:00:00Z',
-        endsAt: '2026-12-18T07:30:00Z',
-      },
-      { status: 201 },
-    ),
-  )
+  request.mockResolvedValueOnce(confirmedBooking('2026-12-18T07:30:00Z'))
+  request.mockResolvedValueOnce(Response.json([consultation]))
 
   const confirm = await confirmSlot()
   expect(confirm.disabled).toBe(true)
@@ -168,12 +171,66 @@ it('подтверждает запись только по типу и нача
     meetingTypeId: 'consultation',
     startsAt: '2026-12-18T07:00:00.000Z',
   })
-  screen.getByText('Консультация')
+  await screen.findByText('Консультация')
   screen.getByText(/18 декабря 2026/)
   screen.getByText(/10:00–10:30 МСК/)
   screen.getByText('30 минут')
   expect(screen.queryByText(/booking-1|consultation/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).toBeNull()
+})
+
+it.each([
+  [60, '2026-12-18T08:00:00Z', /10:00–11:00 МСК/],
+  [30, '2026-12-18T07:30:00Z', /10:00–10:30 МСК/],
+] as const)(
+  'после перезапуска сервера показывает в подтверждении новый тип встречи на %i минут',
+  async (minutes, end, interval) => {
+    openCalendar()
+    const current = { ...consultation, name: 'Разбор', description: 'Разберём проект.', minutes }
+    request.mockResolvedValueOnce(confirmedBooking(end))
+    request.mockResolvedValueOnce(Response.json([{ ...consultation, id: 'other' }, current]))
+
+    await confirmSlot()
+
+    await screen.findByText('Запись подтверждена')
+    await screen.findByRole('heading', { name: 'Разбор' })
+    screen.getByText(current.description)
+    screen.getByText(`${minutes} минут`)
+    screen.getByText(interval)
+    expect(screen.queryByText(consultation.name)).toBeNull()
+    expect(screen.queryByText(consultation.description)).toBeNull()
+    expect(request).toHaveBeenLastCalledWith(
+      '/api/meeting-types',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  },
+)
+
+it('при сбое чтения типа встречи сохраняет подтверждение и повторяет только GET', async () => {
+  openCalendar()
+  request.mockResolvedValueOnce(confirmedBooking('2026-12-18T08:00:00Z'))
+  request.mockRejectedValueOnce(new TypeError('Network error'))
+  request.mockResolvedValueOnce(Response.json([{ ...consultation, name: 'Разбор', minutes: 60 }]))
+
+  await confirmSlot()
+
+  await screen.findByText('Не удалось загрузить тип встречи')
+  screen.getByText('Запись подтверждена')
+  screen.getByText(/10:00–11:00 МСК/)
+  screen.getByText('60 минут')
+  expect(screen.queryByText(consultation.name)).toBeNull()
+  expect(screen.queryByText(consultation.description)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+  await screen.findByRole('heading', { name: 'Разбор' })
+  screen.getByText('Запись подтверждена')
+  expect(request.mock.calls.map(([url, options]) => [url, options?.method])).toEqual([
+    ['/api/meeting-types/consultation/availability', 'GET'],
+    ['/api/bookings', 'POST'],
+    ['/api/meeting-types', 'GET'],
+    ['/api/meeting-types', 'GET'],
+  ])
 })
 
 function updatedCalendar() {

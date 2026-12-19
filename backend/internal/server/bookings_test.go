@@ -11,15 +11,21 @@ const bookingsPath = "/api/bookings"
 const hour = `{"id":"hour","name":"Разбор","description":"Длинный звонок","minutes":60}`
 const short = `{"id":"short","name":"Звонок","description":"Короткий","minutes":20}`
 
+var bookingTypes = map[string]string{
+	"consultation": consultation,
+	"hour":         hour,
+	"peer":         `{"id":"peer","name":"Собеседование","description":"Час","minutes":60}`,
+	"long":         `{"id":"long","name":"Сессия","description":"Два часа","minutes":120}`,
+}
+
 func newBookingServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	ts := newTestServerWithClock(t, func() time.Time {
 		return time.Date(2026, 12, 16, 7, 0, 0, 0, time.UTC)
 	})
-	postType(t, ts, consultation, 201)
-	postType(t, ts, hour, 201)
-	postType(t, ts, `{"id":"peer","name":"Собеседование","description":"Час","minutes":60}`, 201)
-	postType(t, ts, `{"id":"long","name":"Сессия","description":"Два часа","minutes":120}`, 201)
+	for _, meetingType := range bookingTypes {
+		postType(t, ts, meetingType, 201)
+	}
 	return ts
 }
 
@@ -59,7 +65,7 @@ func TestBookingRejectsOverlapsForAllMeetingTypes(t *testing.T) {
 		assertAPIError(t, got, "SLOT_TAKEN", "startsAt")
 	}
 	taken := [2]string{"2026-12-18T07:00:00Z", "2026-12-18T08:00:00Z"}
-	for _, id := range []string{"hour", "consultation", "peer", "long"} {
+	for id := range bookingTypes {
 		assertFreeSlots(t, ts, id, taken)
 	}
 	postBooking(t, ts, "consultation", "2026-12-18T06:30:00Z", 201)
@@ -128,7 +134,7 @@ func TestBookingRechecksStartEvenWhenTaken(t *testing.T) {
 	now := time.Date(2026, 12, 16, 7, 14, 0, 0, time.UTC)
 	ts := newTestServerWithClock(t, func() time.Time { return now })
 	postType(t, ts, consultation, 201)
-	today := availabilityDays(t, ts, consultation)[0].(map[string]any)
+	today := availabilityDays(t, ts, "consultation", consultation)[0].(map[string]any)
 	selected := today["slots"].([]any)[0].(map[string]any)["startsAt"].(string)
 	if selected != "2026-12-16T07:15:00Z" {
 		t.Fatalf("first slot starts at %s", selected)
@@ -145,7 +151,7 @@ func TestBookingMatchesAvailabilityAfterTwentyMinuteMeeting(t *testing.T) {
 	postBooking(t, ts, "short", "2026-12-18T07:00:00Z", 201)
 	got := postBooking(t, ts, "short", "2026-12-18T17:40:00+03:00", 422)
 	assertAPIError(t, got, "OFF_GRID", "startsAt")
-	day := availabilityDays(t, ts, consultation)[2].(map[string]any)
+	day := availabilityDays(t, ts, "consultation", consultation)[2].(map[string]any)
 	slots := day["slots"].([]any)
 	assertJSON(t, slots[3], `{"startsAt":"2026-12-18T07:30:00Z","endsAt":"2026-12-18T08:00:00Z"}`)
 	available := map[string]bool{}

@@ -14,11 +14,12 @@ import (
 )
 
 type Handler struct {
-	mu           sync.Mutex
-	now          func() time.Time
-	moscow       *time.Location
-	meetingTypes []api.MeetingType
-	bookings     []api.Booking
+	mu             sync.Mutex
+	now            func() time.Time
+	moscow         *time.Location
+	meetingTypes   map[string]api.MeetingType
+	meetingTypeIDs []string
+	bookings       []api.Booking
 }
 
 var _ api.StrictServerInterface = (*Handler)(nil)
@@ -40,7 +41,8 @@ func NewHandlerWithClock(now func() time.Time) (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(middleware.Logger)
 
-	strict := api.NewStrictHandlerWithOptions(&Handler{now: now, moscow: moscow}, nil, api.StrictHTTPServerOptions{
+	handler := &Handler{now: now, moscow: moscow, meetingTypes: make(map[string]api.MeetingType)}
+	strict := api.NewStrictHandlerWithOptions(handler, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  invalidRequest,
 		ResponseErrorHandlerFunc: internalError,
 	})

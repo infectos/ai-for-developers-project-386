@@ -157,6 +157,7 @@ func TestInvalidMeetingTypeRequest(t *testing.T) {
 	for _, tc := range []struct{ name, body, field string }{
 		{"empty", "", ""},
 		{"malformed", "{", ""},
+		{"invalid UTF-8", strings.Replace(consultation, "Консультация", "A\xff", 1), ""},
 		{"trailing data", consultation + "{}", ""},
 		{"null", "null", ""},
 		{"missing id", strings.Replace(consultation, `"id":"consultation",`, "", 1), "id"},

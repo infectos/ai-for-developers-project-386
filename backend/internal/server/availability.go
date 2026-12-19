@@ -18,24 +18,24 @@ func (h *Handler) GetAvailability(_ context.Context, req api.GetAvailabilityRequ
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	for _, meetingType := range h.meetingTypes {
-		if meetingType.Id == req.Id {
-			now := h.now().In(h.moscow)
-			days := make([]api.Day, windowDays)
-			duration := time.Duration(meetingType.Minutes) * time.Minute
-			for i := range days {
-				date := now.AddDate(0, 0, i)
-				days[i] = api.Day{
-					Date:  types.Date{Time: date},
-					Slots: h.freeSlots(date, now, duration),
-				}
-			}
-			return api.GetAvailability200JSONResponse{MeetingType: meetingType, Days: days}, nil
+	meetingType, ok := h.meetingTypes[req.Id]
+	if !ok {
+		return api.GetAvailability404JSONResponse{
+			Code: api.MEETINGTYPENOTFOUND, Message: "Тип встречи не найден.", Field: new("id"),
+		}, nil
+	}
+
+	now := h.now().In(h.moscow)
+	days := make([]api.Day, windowDays)
+	duration := time.Duration(meetingType.Minutes) * time.Minute
+	for i := range days {
+		date := now.AddDate(0, 0, i)
+		days[i] = api.Day{
+			Date:  types.Date{Time: date},
+			Slots: h.freeSlots(date, now, duration),
 		}
 	}
-	return api.GetAvailability404JSONResponse{
-		Code: api.MEETINGTYPENOTFOUND, Message: "Тип встречи не найден.", Field: new("id"),
-	}, nil
+	return api.GetAvailability200JSONResponse{MeetingType: meetingType, Days: days}, nil
 }
 
 func (h *Handler) freeSlots(date, now time.Time, duration time.Duration) []api.Slot {

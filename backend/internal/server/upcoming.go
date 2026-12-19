@@ -12,17 +12,12 @@ func (h *Handler) ListUpcomingMeetings(context.Context, api.ListUpcomingMeetings
 	defer h.mu.Unlock()
 
 	now := h.now()
-	types := make(map[string]api.MeetingType, len(h.meetingTypes))
-	for _, meetingType := range h.meetingTypes {
-		types[meetingType.Id] = meetingType
-	}
-
 	meetings := api.ListUpcomingMeetings200JSONResponse{}
 	for _, booking := range h.bookings {
 		if !booking.StartsAt.After(now) {
 			continue
 		}
-		meetingType := types[booking.MeetingTypeId]
+		meetingType := h.meetingTypes[booking.MeetingTypeId]
 		meetings = append(meetings, api.UpcomingMeeting{
 			Id:            booking.Id,
 			MeetingTypeId: booking.MeetingTypeId,

@@ -20,14 +20,14 @@ func TestAvailabilityInvalidMeetingTypeID(t *testing.T) {
 	assertAPIError(t, got, "INVALID_REQUEST", "id")
 }
 
-func availabilityDays(t *testing.T, ts *httptest.Server, meetingType string) []any {
+func availabilityDays(t *testing.T, ts *httptest.Server, id, meetingType string) []any {
 	t.Helper()
-	got := requestJSON(t, ts, "GET", meetingTypesPath+"/consultation/availability", "", "", 200)
+	got := requestJSON(t, ts, "GET", meetingTypesPath+"/"+id+"/availability", "", "", 200)
 	body := got.(map[string]any)
 	assertJSON(t, body["meetingType"], meetingType)
-	days := body["days"].([]any)
-	if len(days) != 14 {
-		t.Fatalf("got %d days, want 14", len(days))
+	days, ok := body["days"].([]any)
+	if !ok || len(days) != 14 {
+		t.Fatalf("%s: got %d days, want 14", id, len(days))
 	}
 	return days
 }
@@ -37,7 +37,7 @@ func TestAvailabilityBookingWindow(t *testing.T) {
 		return time.Date(2026, 12, 16, 7, 0, 0, 0, time.UTC)
 	})
 	postType(t, ts, consultation, 201)
-	days := availabilityDays(t, ts, consultation)
+	days := availabilityDays(t, ts, "consultation", consultation)
 	for i, count := range []int{30, 35, 35, 0, 0, 35, 35, 35, 35, 35, 0, 0, 35, 35} {
 		day := days[i].(map[string]any)
 		want := fmt.Sprintf("2026-12-%d", 16+i)
@@ -65,12 +65,12 @@ func TestAvailabilityShiftsAtMoscowMidnight(t *testing.T) {
 	now := time.Date(2026, 12, 16, 20, 59, 59, 0, time.UTC)
 	ts := newTestServerWithClock(t, func() time.Time { return now })
 	postType(t, ts, consultation, 201)
-	before := availabilityDays(t, ts, consultation)
+	before := availabilityDays(t, ts, "consultation", consultation)
 	assertJSON(t, before[0], `{"date":"2026-12-16","slots":[]}`)
 	assertJSON(t, before[13].(map[string]any)["date"], `"2026-12-29"`)
 
 	now = now.Add(time.Second)
-	after := availabilityDays(t, ts, consultation)
+	after := availabilityDays(t, ts, "consultation", consultation)
 	assertJSON(t, after[0].(map[string]any)["date"], `"2026-12-17"`)
 	assertJSON(t, after[13].(map[string]any)["date"], `"2026-12-30"`)
 }
@@ -90,7 +90,7 @@ func TestAvailabilityUsesMeetingDurationOnFixedGrid(t *testing.T) {
 			})
 			meetingType := strings.Replace(consultation, "30", tc.minutes, 1)
 			postType(t, ts, meetingType, 201)
-			days := availabilityDays(t, ts, meetingType)
+			days := availabilityDays(t, ts, "consultation", meetingType)
 			slots := days[1].(map[string]any)["slots"].([]any)
 			if len(slots) != tc.count {
 				t.Fatalf("got %d slots, want %d", len(slots), tc.count)

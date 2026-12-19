@@ -14,17 +14,8 @@ import (
 func assertFreeSlots(t *testing.T, ts *httptest.Server, meetingTypeID string, taken ...[2]string) {
 	t.Helper()
 	path := meetingTypesPath + "/" + meetingTypeID + "/availability"
-	days := func(server *httptest.Server) []any {
-		t.Helper()
-		body := requestJSON(t, server, "GET", path, "", "", 200).(map[string]any)
-		days := body["days"].([]any)
-		if len(days) != 14 {
-			t.Fatalf("%s: got %d days, want 14", path, len(days))
-		}
-		return days
-	}
-	want := days(newBookingServer(t))
-	got := days(ts)
+	want := availabilityDays(t, newBookingServer(t), meetingTypeID, bookingTypes[meetingTypeID])
+	got := availabilityDays(t, ts, meetingTypeID, bookingTypes[meetingTypeID])
 	for i, value := range want {
 		day := value.(map[string]any)
 		free := slices.DeleteFunc(day["slots"].([]any), func(value any) bool {
@@ -132,7 +123,7 @@ func TestConcurrentBookings(t *testing.T) {
 				t.Fatalf("got %d bookings, want %d", len(taken), tc.wantCreated)
 			}
 			assertJSON(t, listUpcoming(t, ts), "["+strings.Join(meetings, ",")+"]")
-			for _, id := range []string{"hour", "consultation", "peer", "long"} {
+			for id := range bookingTypes {
 				assertFreeSlots(t, ts, id, taken...)
 			}
 		})

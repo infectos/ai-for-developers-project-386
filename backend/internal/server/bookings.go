@@ -28,28 +28,27 @@ func (h *Handler) CreateBooking(_ context.Context, req api.CreateBookingRequestO
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	now := h.now().In(h.moscow)
-	for _, meetingType := range h.meetingTypes {
-		if meetingType.Id != req.Body.MeetingTypeId {
-			continue
-		}
-		end := start.Add(time.Duration(meetingType.Minutes) * time.Minute)
-		if problem := h.slotProblem(now, start, end, remainder); problem != nil {
-			if problem.Code == api.SLOTTAKEN {
-				return api.CreateBooking409JSONResponse(*problem), nil
-			}
-			return api.CreateBooking422JSONResponse(*problem), nil
-		}
-		booking := api.Booking{
-			Id:            strconv.Itoa(len(h.bookings) + 1),
-			MeetingTypeId: meetingType.Id,
-			StartsAt:      start.UTC(),
-			EndsAt:        end.UTC(),
-		}
-		h.bookings = append(h.bookings, booking)
-		return api.CreateBooking201JSONResponse(booking), nil
+	meetingType, ok := h.meetingTypes[req.Body.MeetingTypeId]
+	if !ok {
+		return api.CreateBooking404JSONResponse{
+			Code: api.MEETINGTYPENOTFOUND, Message: "Тип встречи не найден.", Field: new("meetingTypeId"),
+		}, nil
 	}
-	return api.CreateBooking404JSONResponse{
-		Code: api.MEETINGTYPENOTFOUND, Message: "Тип встречи не найден.", Field: new("meetingTypeId"),
-	}, nil
+
+	now := h.now().In(h.moscow)
+	end := start.Add(time.Duration(meetingType.Minutes) * time.Minute)
+	if problem := h.slotProblem(now, start, end, remainder); problem != nil {
+		if problem.Code == api.SLOTTAKEN {
+			return api.CreateBooking409JSONResponse(*problem), nil
+		}
+		return api.CreateBooking422JSONResponse(*problem), nil
+	}
+	booking := api.Booking{
+		Id:            strconv.Itoa(len(h.bookings) + 1),
+		MeetingTypeId: meetingType.Id,
+		StartsAt:      start.UTC(),
+		EndsAt:        end.UTC(),
+	}
+	h.bookings = append(h.bookings, booking)
+	return api.CreateBooking201JSONResponse(booking), nil
 }

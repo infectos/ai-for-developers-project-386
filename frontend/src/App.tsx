@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Anchor, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import { bookingsApi, meetingTypesApi, readApiError } from './api/client'
 import type { ApiError, Availability, Booking, MeetingType, Slot } from './api/generated'
@@ -6,6 +6,7 @@ import { bookingPath } from './bookingPath'
 import { duration, meetingLabel } from './meetingTime'
 import { SlotPicker } from './SlotPicker'
 import { OwnerPage } from './OwnerPage'
+import { useApiRead } from './useApiRead'
 import calendar from './calendar.svg'
 import './App.css'
 
@@ -71,6 +72,52 @@ const timeErrors: Partial<Record<ApiError['code'], string>> = {
 
 type BookingNotice = { message: string; date?: Date }
 
+function BookingConfirmation({ booking }: { booking: Booking }) {
+  const [details, setDetails] = useState<MeetingType | 'loading' | 'error'>('loading')
+  const minutes = (booking.endsAt.getTime() - booking.startsAt.getTime()) / 60_000
+  useApiRead(
+    details === 'loading',
+    () => meetingTypesApi.listMeetingTypes(),
+    (types) => setDetails(types.find((type) => type.id === booking.meetingTypeId) ?? 'error'),
+    () => setDetails('error'),
+  )
+
+  return (
+    <>
+      <Title order={1} className="page-title">
+        Запись подтверждена
+      </Title>
+      <Paper className="meeting-card" role="status">
+        <Stack align="center" gap="xs">
+          {details === 'loading' ? (
+            <Text>Загружаем тип встречи…</Text>
+          ) : details === 'error' ? (
+            <>
+              <Text c="red" role="alert">
+                Не удалось загрузить тип встречи
+              </Text>
+              <Button color="#5144d7" onClick={() => setDetails('loading')}>
+                Повторить
+              </Button>
+            </>
+          ) : (
+            <>
+              <Title order={2} ta="center">
+                {details.name}
+              </Title>
+              <Text ta="center" c="#515b73">
+                {details.description}
+              </Text>
+            </>
+          )}
+          <Text>{meetingLabel(booking)}</Text>
+          <Duration minutes={minutes} />
+        </Stack>
+      </Paper>
+    </>
+  )
+}
+
 type BookingPageProps = {
   availability?: Availability
   notice?: BookingNotice
@@ -119,23 +166,22 @@ function BookingPage({ availability, notice, onRefresh, onNotFound }: BookingPag
 
   return (
     <Stack align="center" gap="md" mt="xl">
-      <Title order={1} className="page-title">
-        {meetingType?.name ?? 'Тип встречи не найден'}
-      </Title>
-      {availability && meetingType && (
+      {booking ? (
+        <BookingConfirmation booking={booking} />
+      ) : !availability || !meetingType ? (
+        <Title order={1} className="page-title">
+          Тип встречи не найден
+        </Title>
+      ) : (
         <>
+          <Title order={1} className="page-title">
+            {meetingType.name}
+          </Title>
           <Duration minutes={meetingType.minutes} />
           <Text ta="center" c="#515b73" style={{ overflowWrap: 'anywhere' }}>
             {meetingType.description}
           </Text>
-          {booking ? (
-            <Paper className="meeting-card" role="status">
-              <Stack align="center" gap="xs">
-                <Title order={2}>Запись подтверждена</Title>
-                <Text>{meetingLabel(booking)}</Text>
-              </Stack>
-            </Paper>
-          ) : failure ? (
+          {failure ? (
             <>
               <Text c="red" role="alert">
                 {failure}
@@ -180,35 +226,21 @@ function GuestPage({ pathname }: { pathname: string }) {
     pathname === '/' || id ? 'loading' : 'not-found',
   )
 
-  useEffect(() => {
-    if (content !== 'loading') return
-
-    let active = true
-    // В StrictMode первый эффект отменяется до отправки запроса.
-    queueMicrotask(async () => {
-      if (!active) return
-      try {
-        const result = id
-          ? await meetingTypesApi.getAvailability({ id })
-          : await meetingTypesApi.listMeetingTypes()
-        if (active) setContent(result)
-      } catch (error) {
-        const problem = await readApiError(error)
-        if (!active) return
-        if (
-          id &&
-          (problem?.code === 'MEETING_TYPE_NOT_FOUND' || problem?.code === 'INVALID_REQUEST')
-        ) {
-          setContent('not-found')
-        } else {
-          setContent('error')
-        }
+  useApiRead(
+    content === 'loading',
+    async () => (id ? meetingTypesApi.getAvailability({ id }) : meetingTypesApi.listMeetingTypes()),
+    setContent,
+    (problem) => {
+      if (
+        id &&
+        (problem?.code === 'MEETING_TYPE_NOT_FOUND' || problem?.code === 'INVALID_REQUEST')
+      ) {
+        setContent('not-found')
+      } else {
+        setContent('error')
       }
-    })
-    return () => {
-      active = false
-    }
-  }, [content, id])
+    },
+  )
 
   if (content === 'error' || content === 'loading') {
     return (
