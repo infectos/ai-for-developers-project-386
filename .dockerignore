@@ -10,6 +10,11 @@
 **/.npmrc
 **/.netrc
 **/.gitconfig
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.local
 
 **/node_modules
 frontend/dist
