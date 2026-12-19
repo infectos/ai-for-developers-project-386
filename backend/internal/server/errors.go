@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -20,7 +22,14 @@ func init() {
 }
 
 func decodeJSON(body io.Reader, _ http.Header, _ *openapi3.SchemaRef, _ openapi3filter.EncodingFn) (any, error) {
-	decoder := json.NewDecoder(body)
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.Valid(data) {
+		return nil, errors.New("invalid UTF-8 in JSON")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var value any
 	if err := decoder.Decode(&value); err != nil {
@@ -40,6 +49,9 @@ func writeError(w http.ResponseWriter, status int, problem api.ApiError) {
 
 func invalidRequest(w http.ResponseWriter, _ *http.Request, err error) {
 	problem := api.ApiError{Code: api.INVALIDREQUEST, Message: "Проверьте данные запроса."}
+	if failure, ok := errors.AsType[*openapi3filter.RequestError](err); ok && failure.Parameter != nil {
+		problem.Field = &failure.Parameter.Name
+	}
 	if schemaError, ok := errors.AsType[*openapi3.SchemaError](err); ok {
 		if path := schemaError.JSONPointer(); len(path) > 0 {
 			problem.Field = &path[0]

@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Anchor, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core'
-import { meetingTypesApi } from './api/client'
-import type { MeetingType } from './api/generated'
+import { bookingsApi, meetingTypesApi, readApiError } from './api/client'
+import type { ApiError, Availability, Booking, MeetingType, Slot } from './api/generated'
 import { bookingPath } from './bookingPath'
+import { duration, meetingLabel } from './meetingTime'
+import { SlotPicker } from './SlotPicker'
 import { OwnerPage } from './OwnerPage'
+import { useApiRead } from './useApiRead'
 import calendar from './calendar.svg'
 import './App.css'
-
-const duration = new Intl.NumberFormat('ru', {
-  style: 'unit',
-  unit: 'minute',
-  unitDisplay: 'long',
-})
 
 function Duration({ minutes }: { minutes: number }) {
   return (
@@ -65,16 +62,152 @@ function MeetingCards({ meetingTypes }: { meetingTypes: MeetingType[] }) {
   )
 }
 
-function BookingPage({ meetingType }: { meetingType?: MeetingType }) {
+const timeErrors: Partial<Record<ApiError['code'], string>> = {
+  OUTSIDE_WINDOW: 'Это время уже недоступно',
+  START_NOT_FUTURE: 'Это время уже недоступно',
+  OUTSIDE_WORKING_HOURS: 'Это время вне расписания',
+  OFF_GRID: 'Выберите время из календаря',
+  SLOT_TAKEN: 'Это время уже занято',
+}
+
+type BookingNotice = { message: string; date?: Date }
+
+function BookingConfirmation({ booking }: { booking: Booking }) {
+  const [details, setDetails] = useState<MeetingType | 'loading' | 'error'>('loading')
+  const minutes = (booking.endsAt.getTime() - booking.startsAt.getTime()) / 60_000
+  useApiRead(
+    details === 'loading',
+    () => meetingTypesApi.listMeetingTypes(),
+    (types) => setDetails(types.find((type) => type.id === booking.meetingTypeId) ?? 'error'),
+    () => setDetails('error'),
+  )
+
   return (
-    <Stack align="center" gap="lg">
+    <>
       <Title order={1} className="page-title">
-        {meetingType?.name ?? 'Тип встречи не найден'}
+        Запись подтверждена
       </Title>
-      {meetingType && (
+      <Paper className="meeting-card" role="status">
+        <Stack align="center" gap="xs">
+          {details === 'loading' ? (
+            <Text>Загружаем тип встречи…</Text>
+          ) : details === 'error' ? (
+            <>
+              <Text c="red" role="alert">
+                Не удалось загрузить тип встречи
+              </Text>
+              <Button color="#5144d7" onClick={() => setDetails('loading')}>
+                Повторить
+              </Button>
+            </>
+          ) : (
+            <>
+              <Title order={2} ta="center">
+                {details.name}
+              </Title>
+              <Text ta="center" c="#515b73">
+                {details.description}
+              </Text>
+            </>
+          )}
+          <Text>{meetingLabel(booking)}</Text>
+          <Duration minutes={minutes} />
+        </Stack>
+      </Paper>
+    </>
+  )
+}
+
+type BookingPageProps = {
+  availability?: Availability
+  notice?: BookingNotice
+  onNotFound: () => void
+  onRefresh: (reason: BookingNotice) => void
+}
+
+function BookingPage({ availability, notice, onRefresh, onNotFound }: BookingPageProps) {
+  const meetingType = availability?.meetingType
+  const [pending, setPending] = useState(false)
+  const [failure, setFailure] = useState<string>()
+  const [booking, setBooking] = useState<Booking>()
+
+  async function confirm({ startsAt }: Slot, date: Date) {
+    if (!meetingType || pending) return
+    setPending(true)
+    try {
+      const saved = await bookingsApi.createBooking({
+        createBooking: { meetingTypeId: meetingType.id, startsAt },
+      })
+      setBooking(saved)
+    } catch (error) {
+      const problem = await readApiError(error)
+      const message = problem && timeErrors[problem.code]
+      if (message) {
+        onRefresh({ message, date })
+      } else if (problem?.code === 'MEETING_TYPE_NOT_FOUND') {
+        onNotFound()
+      } else if (problem?.code === 'UNSUPPORTED_MEDIA_TYPE') {
+        setFailure('Не удалось отправить форму.')
+      } else if (problem?.code === 'INVALID_REQUEST') {
+        const field =
+          problem.field === 'startsAt'
+            ? 'Время начала. '
+            : problem.field === 'meetingTypeId'
+              ? 'Тип встречи. '
+              : ''
+        setFailure(field + problem.message)
+      } else {
+        setFailure('Результат записи неизвестен.')
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Stack align="center" gap="md" mt="xl">
+      {booking ? (
+        <BookingConfirmation booking={booking} />
+      ) : !availability || !meetingType ? (
+        <Title order={1} className="page-title">
+          Тип встречи не найден
+        </Title>
+      ) : (
         <>
+          <Title order={1} className="page-title">
+            {meetingType.name}
+          </Title>
           <Duration minutes={meetingType.minutes} />
-          <Text>Выбор времени пока недоступен.</Text>
+          <Text ta="center" c="#515b73" style={{ overflowWrap: 'anywhere' }}>
+            {meetingType.description}
+          </Text>
+          {failure ? (
+            <>
+              <Text c="red" role="alert">
+                {failure}
+              </Text>
+              <Button color="#5144d7" onClick={() => onRefresh({ message: failure })}>
+                Обновить календарь
+              </Button>
+            </>
+          ) : (
+            <>
+              {notice && (
+                <Stack gap="xs" align="center" role="alert">
+                  <Text c="red">{notice.message}</Text>
+                  {notice.date && availability.days.some((day) => day.slots.length) && (
+                    <Text>Выберите другое</Text>
+                  )}
+                </Stack>
+              )}
+              <SlotPicker
+                days={availability.days}
+                initialDate={notice?.date}
+                pending={pending}
+                onConfirm={confirm}
+              />
+            </>
+          )}
         </>
       )}
       <Button component="a" href="/" variant="light" color="indigo" size="md" radius="md">
@@ -84,46 +217,65 @@ function BookingPage({ meetingType }: { meetingType?: MeetingType }) {
   )
 }
 
+type GuestContent = MeetingType[] | Availability | 'loading' | 'error' | 'not-found'
+
 function GuestPage({ pathname }: { pathname: string }) {
-  const [meetingTypes, setMeetingTypes] = useState<MeetingType[] | 'loading' | 'error'>('loading')
+  const id = /^\/book\/([^/]+)$/.exec(pathname)?.[1]
+  const [notice, setBookingNotice] = useState<BookingNotice>()
+  const [content, setContent] = useState<GuestContent>(
+    pathname === '/' || id ? 'loading' : 'not-found',
+  )
 
-  useEffect(() => {
-    if (meetingTypes !== 'loading') return
+  useApiRead(
+    content === 'loading',
+    async () => (id ? meetingTypesApi.getAvailability({ id }) : meetingTypesApi.listMeetingTypes()),
+    setContent,
+    (problem) => {
+      if (
+        id &&
+        (problem?.code === 'MEETING_TYPE_NOT_FOUND' || problem?.code === 'INVALID_REQUEST')
+      ) {
+        setContent('not-found')
+      } else {
+        setContent('error')
+      }
+    },
+  )
 
-    let active = true
-    meetingTypesApi
-      .listMeetingTypes()
-      .then((types) => {
-        if (active) setMeetingTypes(types)
-      })
-      .catch(() => {
-        if (active) setMeetingTypes('error')
-      })
-    return () => {
-      active = false
-    }
-  }, [meetingTypes])
-
-  if (meetingTypes === 'error') {
+  if (content === 'error' || content === 'loading') {
     return (
       <Stack align="center">
-        <Text role="alert">Не удалось загрузить типы встреч</Text>
-        <Button onClick={() => setMeetingTypes('loading')} color="#5144d7">
-          Повторить
-        </Button>
+        {notice && (
+          <Text c="red" role="alert">
+            {notice.message}
+          </Text>
+        )}
+        {content === 'loading' ? (
+          <Text role="status">{id ? 'Загружаем календарь…' : 'Загружаем типы встреч…'}</Text>
+        ) : (
+          <>
+            <Text role="alert">
+              {id ? 'Не удалось загрузить календарь' : 'Не удалось загрузить типы встреч'}
+            </Text>
+            <Button onClick={() => setContent('loading')} color="#5144d7">
+              {notice ? 'Обновить календарь' : 'Повторить'}
+            </Button>
+          </>
+        )}
       </Stack>
     )
   }
-  if (meetingTypes === 'loading')
-    return (
-      <Text role="status" ta="center">
-        Загружаем типы встреч…
-      </Text>
-    )
-  if (pathname === '/') return <MeetingCards meetingTypes={meetingTypes} />
-
+  if (Array.isArray(content)) return <MeetingCards meetingTypes={content} />
   return (
-    <BookingPage meetingType={meetingTypes.find((type) => pathname === bookingPath(type.id))} />
+    <BookingPage
+      availability={content === 'not-found' ? undefined : content}
+      notice={notice}
+      onNotFound={() => setContent('not-found')}
+      onRefresh={(reason) => {
+        setBookingNotice(reason)
+        setContent('loading')
+      }}
+    />
   )
 }
 
@@ -145,11 +297,13 @@ export default function App() {
         <OwnerPage />
       ) : (
         <>
-          <img className="illustration" src={calendar} alt="" width="270" height="166" />
           {pathname === '/' && (
-            <Title order={1} className="page-title">
-              Выберите тип встречи
-            </Title>
+            <>
+              <img className="illustration" src={calendar} alt="" width="270" height="166" />
+              <Title order={1} className="page-title">
+                Выберите тип встречи
+              </Title>
+            </>
           )}
           <GuestPage pathname={pathname} />
           {pathname === '/' && (

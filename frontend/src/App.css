@@ -38,6 +38,7 @@ body {
   gap: 28px;
 }
 
+.calendar .slot-picker,
 .calendar .owner-form,
 .calendar .meeting-card {
   overflow-wrap: anywhere;
@@ -47,6 +48,15 @@ body {
   box-shadow:
     0 8px 26px #26295109,
     0 2px 6px #26295105;
+}
+
+.upcoming {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .duration {
@@ -59,7 +69,72 @@ body {
   font-weight: 500;
 }
 
+.calendar .slot-picker {
+  padding: clamp(12px, 3vw, 24px);
+}
+
+.dates,
+.slots {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.slots {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  font-variant-numeric: tabular-nums;
+}
+
+.slot-picker button[aria-pressed] {
+  padding: 10px 0;
+  min-height: 44px;
+  color: #463ab3;
+  background: white;
+  border: 1px solid #d5d2f6;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dates span {
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.slot-picker button[aria-pressed]:disabled {
+  color: #73778b;
+  background: #f3f4f8;
+  border-color: transparent;
+  cursor: default;
+}
+
+.slot-picker button[aria-pressed='false']:enabled:hover {
+  background: #efedff;
+  border-color: #5144d7;
+}
+
+.slot-picker button:enabled[aria-pressed='true'] {
+  color: white;
+  background: #5144d7;
+  border-color: #5144d7;
+}
+
+.confirm-slot {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding-block: 12px;
+  border-top: 1px solid #e2e4f0;
+}
+
 @media (max-width: 620px) {
+  .dates {
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  }
+
   .illustration {
     width: 200px;
     height: auto;

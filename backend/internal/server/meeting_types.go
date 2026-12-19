@@ -12,8 +12,10 @@ func (h *Handler) ListMeetingTypes(context.Context, api.ListMeetingTypesRequestO
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	result := make(api.ListMeetingTypes200JSONResponse, len(h.meetingTypes))
-	copy(result, h.meetingTypes)
+	result := make(api.ListMeetingTypes200JSONResponse, len(h.meetingTypeIDs))
+	for i, id := range h.meetingTypeIDs {
+		result[i] = h.meetingTypes[id]
+	}
 	return result, nil
 }
 
@@ -35,15 +37,14 @@ func (h *Handler) CreateMeetingType(_ context.Context, req api.CreateMeetingType
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	for _, existing := range h.meetingTypes {
-		if existing.Id == meetingType.Id {
-			return api.CreateMeetingType409JSONResponse{
-				Code:    api.MEETINGTYPEIDTAKEN,
-				Message: "Этот идентификатор занят. Выберите другой.",
-				Field:   new("id"),
-			}, nil
-		}
+	if _, exists := h.meetingTypes[meetingType.Id]; exists {
+		return api.CreateMeetingType409JSONResponse{
+			Code:    api.MEETINGTYPEIDTAKEN,
+			Message: "Этот идентификатор занят. Выберите другой.",
+			Field:   new("id"),
+		}, nil
 	}
-	h.meetingTypes = append(h.meetingTypes, meetingType)
+	h.meetingTypes[meetingType.Id] = meetingType
+	h.meetingTypeIDs = append(h.meetingTypeIDs, meetingType.Id)
 	return api.CreateMeetingType201JSONResponse(meetingType), nil
 }

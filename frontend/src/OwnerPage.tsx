@@ -1,8 +1,20 @@
 import { useState, type SubmitEvent } from 'react'
-import { Anchor, Button, Paper, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { meetingTypesApi, readApiError } from './api/client'
-import type { MeetingType } from './api/generated'
+import {
+  Anchor,
+  Button,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from '@mantine/core'
+import { bookingsApi, meetingTypesApi, readApiError } from './api/client'
+import type { MeetingType, UpcomingMeeting } from './api/generated'
 import { bookingPath } from './bookingPath'
+import { duration, meetingLabel } from './meetingTime'
+import { useApiRead } from './useApiRead'
 
 type FormErrors = Partial<Record<keyof MeetingType, string>>
 
@@ -29,6 +41,60 @@ function validate({ id, name, description, minutes }: MeetingType) {
     errors.minutes = 'Укажите целое число от 1 до 540.'
   }
   return errors
+}
+
+function UpcomingMeetings() {
+  const [meetings, setMeetings] = useState<UpcomingMeeting[]>()
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+
+  useApiRead(
+    status === 'loading',
+    () => bookingsApi.listUpcomingMeetings(),
+    (result) => {
+      setMeetings(result)
+      setStatus('ready')
+    },
+    () => setStatus('error'),
+  )
+
+  return (
+    <Stack gap="sm">
+      <Group justify="space-between">
+        <Title order={2}>Предстоящие встречи</Title>
+        <Button
+          color="indigo"
+          variant="light"
+          radius="md"
+          loading={status === 'loading'}
+          onClick={() => setStatus('loading')}
+        >
+          {status === 'error' && !meetings ? 'Повторить' : 'Обновить'}
+        </Button>
+      </Group>
+      {status === 'error' && (
+        <Text role="alert" c="red">
+          {meetings ? 'Не удалось обновить список' : 'Не удалось загрузить предстоящие встречи'}
+        </Text>
+      )}
+      {!meetings && status === 'loading' && (
+        <Text role="status">Загружаем предстоящие встречи…</Text>
+      )}
+      {meetings?.length === 0 && <Text role="status">Предстоящих встреч нет</Text>}
+      {meetings && meetings.length > 0 && (
+        <ol className="upcoming">
+          {meetings.map((meeting) => (
+            <Paper key={meeting.id} component="li" p="md" radius="lg" withBorder>
+              <Group justify="space-between" gap="xs" mb="xs">
+                <Text fw={700}>{meeting.name}</Text>
+                <span className="duration">{duration.format(meeting.minutes)}</span>
+              </Group>
+              <Text c="#515b73">{meetingLabel(meeting)}</Text>
+            </Paper>
+          ))}
+        </ol>
+      )}
+    </Stack>
+  )
 }
 
 export function OwnerPage() {
@@ -171,6 +237,7 @@ export function OwnerPage() {
           )}
         </Stack>
       </Paper>
+      <UpcomingMeetings />
       <Anchor href="/" ta="center" c="#5144d7">
         К выбору типа встречи
       </Anchor>

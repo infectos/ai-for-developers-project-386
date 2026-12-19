@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -13,13 +14,25 @@ import (
 )
 
 type Handler struct {
-	mu           sync.Mutex
-	meetingTypes []api.MeetingType
+	mu             sync.Mutex
+	now            func() time.Time
+	moscow         *time.Location
+	meetingTypes   map[string]api.MeetingType
+	meetingTypeIDs []string
+	bookings       []api.Booking
 }
 
 var _ api.StrictServerInterface = (*Handler)(nil)
 
 func NewHandler() (http.Handler, error) {
+	return NewHandlerWithClock(currentTime)
+}
+
+func NewHandlerWithClock(now func() time.Time) (http.Handler, error) {
+	moscow, err := time.LoadLocation("Europe/Moscow")
+	if err != nil {
+		return nil, fmt.Errorf("load Moscow time zone: %w", err)
+	}
 	spec, err := api.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("load embedded OpenAPI specification: %w", err)
@@ -28,7 +41,8 @@ func NewHandler() (http.Handler, error) {
 	router := chi.NewRouter()
 	router.Use(middleware.Logger)
 
-	strict := api.NewStrictHandlerWithOptions(&Handler{}, nil, api.StrictHTTPServerOptions{
+	handler := &Handler{now: now, moscow: moscow, meetingTypes: make(map[string]api.MeetingType)}
+	strict := api.NewStrictHandlerWithOptions(handler, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  invalidRequest,
 		ResponseErrorHandlerFunc: internalError,
 	})
