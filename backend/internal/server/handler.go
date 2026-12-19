@@ -18,6 +18,7 @@ type Handler struct {
 	now          func() time.Time
 	moscow       *time.Location
 	meetingTypes []api.MeetingType
+	bookings     []api.Booking
 }
 
 var _ api.StrictServerInterface = (*Handler)(nil)

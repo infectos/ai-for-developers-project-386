@@ -15,7 +15,7 @@ async function expectConsultation(page: Page) {
   await expect(page.getByRole('button', { name: '20 декабря' })).toBeDisabled()
 }
 
-test('Владелец создаёт тип встречи, гость открывает календарь и выбирает свободный слот', async ({
+test('Владелец создаёт тип встречи, гость выбирает свободный слот и подтверждает запись', async ({
   browser,
   baseURL,
   page,
@@ -75,4 +75,46 @@ test('Владелец создаёт тип встречи, гость откр
   const slot = page.getByRole('button', { name: '10:00–10:30 МСК' })
   await slot.click()
   await expect(slot).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Подтвердить запись' }).click()
+  await expect(page.getByRole('heading', { name: 'Запись подтверждена' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Консультация' })).toBeVisible()
+  await expect(page.getByText('30 минут')).toBeVisible()
+  await expect(page.getByText(/18 декабря 2026.*10:00–10:30 МСК/)).toBeVisible()
+})
+
+test('после записи другого гостя пересекающиеся слоты исчезают, а примыкающие остаются', async ({
+  browser,
+  baseURL,
+  page,
+  request,
+}) => {
+  for (const type of [
+    { id: 'review', name: 'Разбор', minutes: 60 },
+    { id: 'consultation', name: 'Консультация', minutes: 30 },
+  ]) {
+    const response = await request.post('/api/meeting-types', {
+      data: { ...type, description: 'Обсудим ваш проект.' },
+    })
+    expect(response.status()).toBe(201)
+  }
+
+  const other = await browser.newPage({ baseURL })
+  await page.goto('/book/review')
+  await other.goto('/book/consultation')
+  await page.getByRole('button', { name: '18 декабря' }).click()
+  await page.getByRole('button', { name: '10:00–11:00 МСК' }).click()
+  await other.getByRole('button', { name: '18 декабря' }).click()
+  await other.getByRole('button', { name: '10:30–11:00 МСК' }).click()
+
+  await page.getByRole('button', { name: 'Подтвердить запись' }).click()
+  await expect(page.getByText('Запись подтверждена')).toBeVisible()
+  await other.getByRole('button', { name: 'Подтвердить запись' }).click()
+  await expect(other.getByText('Выберите другое')).toBeVisible()
+  await expect(other.getByText('Это время уже занято')).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Подтвердить запись' })).toHaveCount(0)
+  await expect(other.getByRole('button', { name: /МСК/, pressed: true })).toHaveCount(0)
+  await expect(other.getByRole('button', { name: /^(09:45|10:)/ })).toHaveCount(0)
+  await expect(other.getByRole('button', { name: '09:30–10:00 МСК' })).toBeEnabled()
+  await expect(other.getByRole('button', { name: '11:00–11:30 МСК' })).toBeEnabled()
+  await other.close()
 })

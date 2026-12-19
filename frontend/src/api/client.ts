@@ -1,4 +1,5 @@
 import {
+  BookingsApi,
   Configuration,
   HealthApi,
   MeetingTypesApi,
@@ -8,6 +9,7 @@ import {
 
 const config = new Configuration({ basePath: '' })
 
+export const bookingsApi = new BookingsApi(config)
 export const healthApi = new HealthApi(config)
 export const meetingTypesApi = new MeetingTypesApi(config)
 

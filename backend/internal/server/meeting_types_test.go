@@ -53,12 +53,18 @@ func requestJSON(t *testing.T, ts *httptest.Server, method, path, contentType, b
 			t.Error(err)
 		}
 	}()
+	got := readJSON(t, resp)
+	if resp.StatusCode != status {
+		t.Fatalf("%s %s: got %d %v, want %d", method, path, resp.StatusCode, got, status)
+	}
+	return got
+}
+
+func readJSON(t *testing.T, resp *http.Response) any {
+	t.Helper()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if resp.StatusCode != status {
-		t.Fatalf("%s %s: got %d %s, want %d", method, path, resp.StatusCode, data, status)
 	}
 	if mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		t.Fatalf("Content-Type = %q, want application/json", resp.Header.Get("Content-Type"))

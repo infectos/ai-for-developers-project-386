@@ -42,7 +42,8 @@ model MeetingType {
 
 @error
 model ApiError {
-  code: "INVALID_REQUEST" | "UNSUPPORTED_MEDIA_TYPE" | "MEETING_TYPE_ID_TAKEN" | "MEETING_TYPE_NOT_FOUND" | "INTERNAL_ERROR";
+  code: "INVALID_REQUEST" | "UNSUPPORTED_MEDIA_TYPE" | "MEETING_TYPE_ID_TAKEN" | "MEETING_TYPE_NOT_FOUND" |
+    "OUTSIDE_WINDOW" | "START_NOT_FUTURE" | "OUTSIDE_WORKING_HOURS" | "OFF_GRID" | "SLOT_TAKEN" | "INTERNAL_ERROR";
   message: string;
   field?: string;
 }
@@ -96,3 +97,33 @@ model Availability {
 @operationId("getAvailability")
 @tag("MeetingTypes")
 op getAvailability(@path id: MeetingType.id): Availability | Failure<400> | Failure<404> | Failure<500>;
+
+/** Выбор гостя. Окончание звонка вычисляет сервер. */
+@extension("additionalProperties", false)
+model CreateBooking {
+  meetingTypeId: MeetingType.id;
+
+  /** Момент по RFC 3339 со смещением или Z, без округления дробной части. */
+  @format("date-time")
+  @pattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$")
+  @extension("x-go-type", "string")
+  startsAt: string;
+}
+
+/** Подтверждённая запись. Время передаётся в UTC. */
+model Booking {
+  @minLength(1)
+  id: string;
+  meetingTypeId: MeetingType.id;
+  ...Slot;
+}
+
+/** Проверяет доступность слота и сохраняет запись в календаре. */
+@route("/api/bookings")
+@post
+@operationId("createBooking")
+@tag("Bookings")
+op createBooking(@body createBooking: CreateBooking): {
+  @statusCode status: 201;
+  @body result: Booking;
+} | Failure<400> | Failure<404> | Failure<409> | Failure<415> | Failure<422> | Failure<500>;

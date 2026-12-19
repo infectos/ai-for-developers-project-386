@@ -1,23 +1,24 @@
 import { useState } from 'react'
-import { Paper, Stack, Text, Title } from '@mantine/core'
+import { Button, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import type { Day, Slot } from './api/generated'
+import { slotLabel } from './meetingTime'
 
 // SDK хранит календарную дату как полночь в часовом поясе устройства.
 const dayLabel = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
 const weekday = new Intl.DateTimeFormat('ru', { weekday: 'short' })
 const shortDate = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' })
-const time = new Intl.DateTimeFormat('ru', {
-  timeZone: 'Europe/Moscow',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
-function slotLabel({ startsAt, endsAt }: Slot) {
-  return `${time.format(startsAt)}–${time.format(endsAt)} МСК`
+type SlotPickerProps = {
+  days: Day[]
+  pending: boolean
+  initialDate?: Date
+  onConfirm: (slot: Slot, date: Date) => void
 }
 
-export function SlotPicker({ days }: { days: Day[] }) {
-  const [selectedDay, setSelectedDay] = useState<Day>()
+export function SlotPicker({ days, initialDate, pending, onConfirm }: SlotPickerProps) {
+  const [selectedDay, setSelectedDay] = useState(() =>
+    days.find((day) => day.slots.length && day.date.getTime() === initialDate?.getTime()),
+  )
   const [selectedSlot, setSelectedSlot] = useState<Slot>()
   const empty = days.every((day) => day.slots.length === 0)
   return (
@@ -33,7 +34,7 @@ export function SlotPicker({ days }: { days: Day[] }) {
               key={day.date.getTime()}
               aria-label={dayLabel.format(day.date)}
               aria-pressed={day === selectedDay}
-              disabled={!day.slots.length}
+              disabled={pending || !day.slots.length}
               onClick={() => {
                 if (day !== selectedDay) setSelectedSlot(undefined)
                 setSelectedDay(day)
@@ -51,8 +52,7 @@ export function SlotPicker({ days }: { days: Day[] }) {
               Выберите время на {dayLabel.format(selectedDay.date)}
             </Title>
             <Text role="status" c="#515b73" size="sm">
-              {selectedSlot && `Выбрано ${slotLabel(selectedSlot)}. `}
-              Выбор времени не создаёт запись.
+              Для записи выберите время и подтвердите выбор.
             </Text>
             <div className="slots">
               {selectedDay.slots.map((slot) => (
@@ -60,12 +60,29 @@ export function SlotPicker({ days }: { days: Day[] }) {
                   type="button"
                   key={slot.startsAt.getTime()}
                   aria-pressed={slot === selectedSlot}
+                  disabled={pending}
                   onClick={() => setSelectedSlot(slot)}
                 >
                   {slotLabel(slot)}
                 </button>
               ))}
             </div>
+            {selectedSlot && (
+              <Group className="confirm-slot" justify="space-between">
+                <Text fw={500} role="status">
+                  {dayLabel.format(selectedDay.date)} · {slotLabel(selectedSlot)}
+                </Text>
+                <Button
+                  color="#5144d7"
+                  size="md"
+                  radius="md"
+                  loading={pending}
+                  onClick={() => onConfirm(selectedSlot, selectedDay.date)}
+                >
+                  Подтвердить запись
+                </Button>
+              </Group>
+            )}
           </>
         )}
       </Stack>

@@ -76,7 +76,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.slot-picker button {
+.slot-picker button[aria-pressed] {
   padding: 10px 0;
   min-height: 44px;
   color: #463ab3;
@@ -95,14 +95,14 @@ body {
   text-transform: uppercase;
 }
 
-.slot-picker button:disabled {
+.slot-picker button[aria-pressed]:disabled {
   color: #73778b;
   background: #f3f4f8;
   border-color: transparent;
   cursor: default;
 }
 
-.slot-picker button:enabled:hover {
+.slot-picker button[aria-pressed='false']:enabled:hover {
   background: #efedff;
   border-color: #5144d7;
 }
@@ -111,6 +111,14 @@ body {
   color: white;
   background: #5144d7;
   border-color: #5144d7;
+}
+
+.confirm-slot {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding-block: 12px;
+  border-top: 1px solid #e2e4f0;
 }
 
 @media (max-width: 620px) {
